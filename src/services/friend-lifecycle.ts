@@ -1,5 +1,35 @@
 import { type Database } from '../db/database.js';
 
+/** Why a reader token stopped working; kept next to the tombstone, never shown with content. */
+export type RevokedReason = 'friendship_removed' | 'access_removed' | 'regranted';
+
+/** What a revocation selects: the readers whose `column` equals `value`, optionally of one share. */
+export interface ReaderSelector {
+  column: 'friendship_id' | 'id' | 'identity_id';
+  value: string;
+  shareId?: string;
+}
+
+/**
+ * Revokes the selected readers: the row stays as a tombstone with the token hash and the
+ * reason only, so the token answers `access_revoked` until the tombstone is cleaned up.
+ * Returns how many readers were revoked.
+ */
+export function revokeReaders(
+  db: Database,
+  selector: ReaderSelector,
+  reason: RevokedReason,
+  now: number,
+): number {
+  const result = db
+    .prepare(
+      `UPDATE readers SET revoked_at = ?, revoked_reason = ?, display_name = NULL
+       WHERE revoked_at IS NULL AND ${selector.column} = ? AND (? IS NULL OR share_id = ?)`,
+    )
+    .run(now, reason, selector.value, selector.shareId ?? null, selector.shareId ?? null);
+  return Number(result.changes);
+}
+
 export type EndedReason = 'removed' | 'identity_expired';
 
 /**
@@ -21,6 +51,11 @@ export function endFriendship(
   if (result.changes === 0) return false;
   // grants between the two persons must not be redeemable any more
   db.prepare('DELETE FROM grants WHERE friendship_id = ?').run(friendshipId);
+  // a removed friend loses the readers of both directions at once. A friendship that ended
+  // because an identity expired leaves them to the retention of readers (spec 11)
+  if (reason === 'removed') {
+    revokeReaders(db, { column: 'friendship_id', value: friendshipId }, 'friendship_removed', now);
+  }
   return true;
 }
 

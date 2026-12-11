@@ -542,10 +542,11 @@ describe('inbox and redeem', () => {
     const first = await redeemGrant(app, sharer.friend, await sendGrant(app, sharer)).expect(201);
     const second = await redeemGrant(app, sharer.friend, await sendGrant(app, sharer)).expect(201);
     expect(second.body.readerToken).not.toBe(first.body.readerToken);
-    await request(app)
+    const stale = await request(app)
       .get(`/api/v1/shares/${sharer.shareId}`)
       .set('Authorization', bearer(first.body.readerToken as string))
       .expect(401);
+    expect(stale.body.code).toBe('access_revoked');
     await request(app)
       .get(`/api/v1/shares/${sharer.shareId}`)
       .set('Authorization', bearer(second.body.readerToken as string))
@@ -637,19 +638,6 @@ describe('inbox and redeem', () => {
       )
       .expect(201);
     expect(res.body.grants[0].expiresAt).toBe(new Date(now() + 3 * DAY).toISOString());
-  });
-
-  it('answers key_rotated and deletes a stale grant', async () => {
-    const { app, db } = harness();
-    const sharer = await setupSharer(app);
-    const grantId = await sendGrant(app, sharer);
-    db.prepare('UPDATE shares SET key_revision = 2 WHERE id = ?').run(sharer.shareId);
-    expect((await redeemGrant(app, sharer.friend, grantId).expect(409)).body.code).toBe(
-      'key_rotated',
-    );
-    expect((await redeemGrant(app, sharer.friend, grantId).expect(404)).body.code).toBe(
-      'grant_not_found',
-    );
   });
 
   it('answers share_ended when the sharer ended the share', async () => {

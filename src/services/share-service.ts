@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { type Clock } from '../clock.js';
 import { type Retention } from '../config.js';
 import { type Database, transaction } from '../db/database.js';
-import { gone, notFound } from '../errors.js';
+import { conflict, gone, notFound } from '../errors.js';
 import { READER_TOKEN_PREFIX, hashSecret, newInviteCode, newToken } from '../secrets.js';
 import { type EntryInput, type ShareStatus } from '../schemas.js';
 import { type Auth, type DeviceAuth, type ReaderAuth } from './auth.js';
+import { revokeReaders } from './friend-lifecycle.js';
 
 interface ShareRow {
   id: string;
@@ -180,6 +181,9 @@ export class ShareService {
   public get(auth: Auth, shareId: string, since: number): ShareView {
     const share = this.findShare(shareId);
     if (share === undefined || !this.mayRead(auth, share)) throw notFound('Share not found');
+    if (auth.kind === 'reader' && auth.keyRevision < share.key_revision) {
+      throw conflict('The share key was rotated; wait for a new grant', 'key_rotated');
+    }
     const entries =
       share.ended_at === null
         ? (this.db
@@ -266,7 +270,7 @@ export class ShareService {
     const rows = this.db
       .prepare(
         `SELECT id, display_name, created_at, last_seen_at, friendship_id, identity_id, key_revision
-         FROM readers WHERE share_id = ? ORDER BY created_at, rowid`,
+         FROM readers WHERE share_id = ? AND revoked_at IS NULL ORDER BY created_at, rowid`,
       )
       .all(shareId) as unknown as {
       id: string;
@@ -291,10 +295,76 @@ export class ShareService {
 
   public removeReader(auth: DeviceAuth, shareId: string, readerId: string): void {
     this.ownedOpenShare(auth, shareId);
-    const result = this.db
-      .prepare('DELETE FROM readers WHERE id = ? AND share_id = ?')
-      .run(readerId, shareId);
-    if (result.changes === 0) throw notFound('Reader not found');
+    const revoked = revokeReaders(
+      this.db,
+      { column: 'id', value: readerId, shareId },
+      'access_removed',
+      this.clock(),
+    );
+    if (revoked === 0) throw notFound('Reader not found');
+  }
+
+  /**
+   * Removes the access of one friend to one share: the pending grants of the friend for
+   * the share are deleted and its readers are revoked (spec 7.1). Idempotent.
+   */
+  public revokeFriend(auth: DeviceAuth, shareId: string, friendshipId: string): void {
+    transaction(this.db, () => {
+      const share = this.findOwnedOpenShare(auth, shareId);
+      const friendship = this.db
+        .prepare('SELECT person_a, person_b FROM friendships WHERE id = ?')
+        .get(friendshipId) as { person_a: string; person_b: string } | undefined;
+      if (friendship === undefined) {
+        throw notFound('Friendship not found', 'friendship_not_found');
+      }
+      const bound = this.db
+        .prepare(
+          'SELECT 1 FROM identities WHERE person_id IN (?, ?) AND owner_id = ? AND id = person_id',
+        )
+        .get(friendship.person_a, friendship.person_b, auth.ownerId);
+      if (bound === undefined) {
+        throw conflict('Your owner is not part of this friendship', 'owner_not_bound');
+      }
+      this.db
+        .prepare('DELETE FROM grants WHERE share_id = ? AND friendship_id = ?')
+        .run(share.id, friendshipId);
+      revokeReaders(
+        this.db,
+        { column: 'friendship_id', value: friendshipId, shareId: share.id },
+        'access_removed',
+        this.clock(),
+      );
+    });
+  }
+
+  /**
+   * Starts key revision `keyRevision` (spec 7.3): replaces the master data, deletes all entries
+   * and advances the sync revision. Readers of an older key revision get `key_rotated` from then
+   * on; the owner uploads the entries again, encrypted with the new key.
+   */
+  public rotateKey(
+    auth: DeviceAuth,
+    shareId: string,
+    keyRevision: number,
+    meta: string,
+  ): { keyRevision: number; revision: number } {
+    return transaction(this.db, () => {
+      const share = this.findOwnedOpenShare(auth, shareId);
+      if (keyRevision !== share.keyRevision + 1) {
+        throw conflict(
+          'The key revision must be the current one plus one',
+          'key_revision_conflict',
+        );
+      }
+      const revision = this.syncRevision(shareId) + 1;
+      this.db.prepare('DELETE FROM entries WHERE share_id = ?').run(shareId);
+      this.db
+        .prepare(
+          'UPDATE shares SET meta = ?, key_revision = ?, revision = ?, updated_at = ? WHERE id = ?',
+        )
+        .run(meta, keyRevision, revision, this.clock(), shareId);
+      return { keyRevision, revision };
+    });
   }
 
   /** The friend cancels their own subscription; the token stops working. */
@@ -336,6 +406,13 @@ export class ShareService {
     const share = this.findShare(shareId);
     if (share === undefined || share.ended_at !== null) return undefined;
     return { id: share.id, keyRevision: share.key_revision, status: this.status(share) };
+  }
+
+  private syncRevision(shareId: string): number {
+    const row = this.db.prepare('SELECT revision FROM shares WHERE id = ?').get(shareId) as {
+      revision: number;
+    };
+    return row.revision;
   }
 
   private status(share: ShareRow): ShareStatus {

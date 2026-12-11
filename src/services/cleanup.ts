@@ -33,7 +33,8 @@ export interface CleanupResult {
  * - ended shares: content is already gone; the tombstone goes after `tombstone`
  * - no heartbeat from any owner device for `shareDeleteAfter`: the share ends
  *   (status `inactive` already after `shareInactiveAfter`, computed on read)
- * - reader tokens not used for `reader`: deleted
+ * - reader tokens not used for `reader`: deleted; revoked readers (tombstones that answer
+ *   `access_revoked`) go after `tombstone`
  * - invites past their expiry: deleted
  * - device tokens not used for `device`: deleted
  * - owners with neither devices nor shares: deleted
@@ -65,8 +66,11 @@ export function runCleanup(
       .prepare('DELETE FROM shares WHERE ended_at IS NOT NULL AND ended_at <= ?')
       .run(now - retention.tombstone);
     const readers = db
-      .prepare('DELETE FROM readers WHERE last_seen_at <= ?')
-      .run(now - retention.reader);
+      .prepare(
+        `DELETE FROM readers
+         WHERE (revoked_at IS NULL AND last_seen_at <= ?) OR (revoked_at IS NOT NULL AND revoked_at <= ?)`,
+      )
+      .run(now - retention.reader, now - retention.tombstone);
     const invites = db.prepare('DELETE FROM invites WHERE expires_at <= ?').run(now);
     const devices = db
       .prepare('DELETE FROM devices WHERE last_seen_at <= ?')
