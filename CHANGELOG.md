@@ -1,3 +1,9 @@
+## [1.7.0](https://github.com/improvemess/habits-server/compare/v1.6.0...v1.7.0) (2026-12-11)
+
+### Features
+
+* revoke a friend's access and rotate the share key ([2ac4021](https://github.com/improvemess/habits-server/commit/2ac4021d92b8c47c50bda33f42dba9ed210e7ace)), closes [#29](https://github.com/improvemess/habits-server/issues/29)
+
 ## [1.6.0](https://github.com/improvemess/habits-server/compare/v1.5.0...v1.6.0) (2026-12-11)
 
 ### Features
