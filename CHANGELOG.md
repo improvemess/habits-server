@@ -1,3 +1,13 @@
+## [1.6.0](https://github.com/improvemess/habits-server/compare/v1.5.0...v1.6.0) (2026-12-11)
+
+### Features
+
+* friends link landing page at /friend/{code} ([ca1119f](https://github.com/improvemess/habits-server/commit/ca1119f4580c8aac48c9c7a19cb854f9f6c0297c)), closes [#30](https://github.com/improvemess/habits-server/issues/30)
+
+### Bug Fixes
+
+* do not export languageOf of the landing page helpers ([8408bd8](https://github.com/improvemess/habits-server/commit/8408bd818948bc37b943cf8b9aacca7ecd9148bb))
+
 ## [1.5.0](https://github.com/improvemess/habits-server/compare/v1.4.0...v1.5.0) (2026-12-11)
 
 ### Features
