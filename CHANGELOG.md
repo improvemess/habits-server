@@ -1,3 +1,9 @@
+## [1.8.0](https://github.com/improvemess/habits-server/compare/v1.7.0...v1.8.0) (2026-12-11)
+
+### Features
+
+* expire unused identity keys and orphaned friendships ([409ff27](https://github.com/improvemess/habits-server/commit/409ff27ecde9f41eb39182966821fe25e840a24c)), closes [#31](https://github.com/improvemess/habits-server/issues/31)
+
 ## [1.7.0](https://github.com/improvemess/habits-server/compare/v1.6.0...v1.7.0) (2026-12-11)
 
 ### Features
