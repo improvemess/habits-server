@@ -593,6 +593,23 @@ together. Therefore the manual comparison of the fingerprint (read aloud, side b
 available and recommended, in both directions, and the issuer's side is **always** manual (the issuer
 compares the requester's fingerprint before accepting).
 
+### 8.6 Format decisions and implementation notes (#30)
+
+The format of section 8.1 is final for `v=1`; the vectors cover all three forms. Decisions taken
+while implementing the landing page:
+
+| Topic | Decision |
+| --- | --- |
+| Code shape | `[A-Za-z0-9_-]{16,64}` (issued codes have 22 characters). A path segment of another shape is `unknown` (404) without a database lookup |
+| Page script | Reads `fp` and `v` from the fragment. A `fp` that is not exactly 60 digits is dropped (the app then asks for a manual comparison), a `v` that is not 1 to 3 digits becomes `1`; a well-formed unknown `v` is passed on unchanged, because only the app may reject a version. Form C is built with `URLSearchParams` in the order `s`, `c`, `fp`, `v` |
+| What the page shows | Only the state of the code and the generic request text. No issuer name, no fingerprint, no server-side data of a person; a missing `fp` shows a hint that the fingerprint has to be compared in person |
+| Hardening | Shared with the invite page (`src/routes/landing-page.ts`): CSP with a nonce, no external resources, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `noindex`, `de`/`en` by `Accept-Language` |
+| Rate limit | The page counts failed attempts (unknown, used, expired) against `RATE_LIMIT_SECRETS`, like `GET /friend-codes/{code}`; a valid view never counts. The invite page is unchanged and has no limit |
+| `/friend` | Without a code (also `/friend/`) it is the generic `404` JSON of the server; hosts of form B serve their own page |
+| Logs | `redactCodes` already replaces the code in the access log for `/friend/<code>` |
+| Single use and expiry | Enforced by the friend code itself (sections 5.1 and 16), not by the page: the code is consumed when a request is created, expires after `FRIEND_CODE_TTL_HOURS`, and the issuer confirms every request. Viewing the page changes nothing, so a link preview by a messenger cannot use the code up |
+| Threats | Link tampering and key swap at first contact: section 8.5 and the first row of 12.2 (the fingerprint in the link helps only if the link is unmodified, the manual comparison stays, the issuer side is always manual). Spam: only holders of an unused code can ask, pending cap and limits (5.3). Phishing page: the page carries no secret and the app asks the user to confirm |
+
 ## 9. API sketch
 
 JSON bodies use **camelCase** (like the existing API: `ownerId`, `deviceToken`, `readerToken`);
