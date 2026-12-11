@@ -5,6 +5,9 @@ export const DEVICE_TOKEN_PREFIX = 'dt_';
 /** Prefix of read-only tokens that friends receive when redeeming an invite. */
 export const READER_TOKEN_PREFIX = 'rt_';
 
+/** Prefix of the short-lived session tokens of identities (link-less sharing). */
+export const SESSION_TOKEN_PREFIX = 'it_';
+
 /**
  * Hash for secrets and tokens. All of them carry at least 128 bits of
  * randomness, so a fast hash is enough: there is nothing to brute-force.

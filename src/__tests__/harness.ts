@@ -27,7 +27,7 @@ export function createHarness(env: Record<string, string> = {}): Harness {
     ...env,
   });
   const db = openDatabase(':memory:');
-  const services = createServices(db, config.retention, () => now);
+  const services = createServices(db, config, () => now);
   return {
     app: createApp(config, services),
     db,

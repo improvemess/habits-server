@@ -4,7 +4,7 @@ import { z } from 'zod';
 type JsonSchema = OpenAPIV3_1.SchemaObject;
 
 /** Which credential an operation accepts. */
-type OperationAuth = 'none' | 'device' | 'reader' | 'deviceOrReader';
+type OperationAuth = 'none' | 'device' | 'reader' | 'deviceOrReader' | 'session';
 
 type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 410 | 429;
 
@@ -40,6 +40,7 @@ const SECURITY: Record<OperationAuth, OpenAPIV3_1.SecurityRequirementObject[]> =
   device: [{ DeviceToken: [] }],
   reader: [{ ReaderToken: [] }],
   deviceOrReader: [{ DeviceToken: [] }, { ReaderToken: [] }],
+  session: [{ IdentitySession: [] }],
 };
 
 /** Converts a zod schema to JSON Schema 2020-12, as used by OpenAPI 3.1. */

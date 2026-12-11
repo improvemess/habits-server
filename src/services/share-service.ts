@@ -311,6 +311,8 @@ export class ShareService {
         return share.owner_id === auth.ownerId;
       case 'reader':
         return share.id === auth.shareId;
+      case 'identity':
+        return false;
     }
   }
 

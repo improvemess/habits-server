@@ -30,9 +30,13 @@ An invite can be redeemed **exactly once** and expires after `INVITE_TTL_DAYS` (
 
 Opened in a browser, `/invite/<code>` shows a landing page with no share content. The page offers an "open in app" link on the custom scheme `uhabits://invite?server=…&code=…&k=…&v=1`. That is still the scheme of app versions before the rename; it switches to `improvemess-habits://` once the app supports it (improvemess/habits-share-server#6).
 
-## Link-less sharing (planned)
+## Link-less sharing
 
-Besides invite links, friends will connect once (friends link or QR code, no secret inside) and the sharer then hands a share key to a friend as a **sealed grant** that only the friend's device can open. The server stays blind and the invite link keeps working unchanged. The protocol, threat model, API sketch, error codes and test vectors are specified in [docs/link-less-sharing.md](docs/link-less-sharing.md); nothing of it is implemented yet (see the issues #25 to #31).
+Besides invite links, friends connect once (friends link or QR code, no secret inside) and the sharer then hands a share key to a friend as a **sealed grant** that only the friend's device can open. The server stays blind and the invite link keeps working unchanged. The protocol, threat model, API, error codes and test vectors are specified in [docs/link-less-sharing.md](docs/link-less-sharing.md). Apps detect support with `features: ["friends-v1"]` in the discovery answer. Implemented so far (issues #26 to #31, in order):
+
+- **Identities** (#26): a device registers its X25519 and Ed25519 public keys (`POST /api/v1/identities`, with a registration proof), logs in with a challenge signature (`POST /api/v1/identities/challenges` and `/sessions`) and receives a 15 minute `it_…` session token. Further devices of a person register with an endorsement; `PUT /api/v1/identities/self/owner` binds a person to an owner (device token) so that it can share.
+
+Every signed message contains the server base URL. **Set `PUBLIC_URL`** (including `BASE_PATH`) on every server that supports friends; if it is empty the server derives the URL from the request, which only works behind a proxy that passes the right host (`TRUST_PROXY`) and logs a warning at startup. The server never logs tokens, codes, grants or keys.
 
 ## Self-hosting
 
@@ -65,12 +69,16 @@ All settings are environment variables; see [.env.example](.env.example).
 | --- | --- | --- |
 | `PORT` | `3000` | HTTP port |
 | `BASE_PATH` | *(empty)* | Mount everything under a sub-path, e.g. `/habits` |
-| `PUBLIC_URL` | *(empty)* | Public base URL for invite links; empty = taken from the request |
+| `PUBLIC_URL` | *(empty)* | Public base URL incl. `BASE_PATH` for invite links and the signed messages of link-less sharing; empty = taken from the request (set it when friends are used) |
 | `TRUST_PROXY` | `false` | Express `trust proxy` (`true`, `false`, hop count or subnet list) |
 | `DATABASE_PATH` | `./data/habits.db` (`/data/habits.db` in Docker) | SQLite file. A `uhabits.db` from before the rename in the same directory is renamed to `habits.db` on start. |
 | `APP_DOWNLOAD_URL` | GitHub releases of Improvemess Habits | Link shown on the invite landing page |
 | `RATE_LIMIT_API` | `600` | Requests per 15 minutes and IP for `/api` |
 | `RATE_LIMIT_SECRETS` | `20` | **Failed** attempts per 15 minutes and IP on endpoints that check secrets |
+| `RATE_LIMIT_IDENTITIES` | `10` | Registrations of identities per 15 minutes and IP (every request counts) |
+| `CHALLENGE_TTL_SECONDS` | `120` | Lifetime of a login challenge |
+| `SESSION_TTL_MINUTES` | `15` | Lifetime of an identity session token |
+| `MAX_DEVICES_PER_PERSON` | `10` | Active devices (identities) of one person |
 | `CLEANUP_INTERVAL_HOURS` | `24` | How often the cleanup job runs (also once at start) |
 
 ### Retention
@@ -86,14 +94,15 @@ The cleanup job decides by timestamps only, never by content.
 | Device token not used | Deleted after **12 months**; the owner stays while any device is active | `DEVICE_RETENTION_DAYS=365` |
 | Owner without devices and shares | Deleted (after a grace day) | — |
 
-Planned with link-less sharing (see the [spec](docs/link-less-sharing.md#11-retention-and-configuration), not implemented yet):
+Link-less sharing (see the [spec](docs/link-less-sharing.md#11-retention-and-configuration)); rows marked *planned* are not implemented yet:
 
 | Case | Rule | Variable |
 | --- | --- | --- |
-| Friend code not used | Expires after **24 hours** | `FRIEND_CODE_TTL_HOURS=24` |
-| Friend request pending | Expires after **7 days** | `FRIEND_REQUEST_TTL_DAYS=7` |
-| Grant not redeemed | Deleted after **90 days** | `GRANT_RETENTION_DAYS=90` |
-| Identity key not used | Expires after **12 months**, with its friendships and grants | `IDENTITY_RETENTION_DAYS=365` |
+| Login challenge, identity session | Challenge **120 seconds**, session **15 minutes** (an expired session is forgotten one day later) | `CHALLENGE_TTL_SECONDS=120`, `SESSION_TTL_MINUTES=15` |
+| *Planned:* Friend code not used | Expires after **24 hours** | `FRIEND_CODE_TTL_HOURS=24` |
+| *Planned:* Friend request pending | Expires after **7 days** | `FRIEND_REQUEST_TTL_DAYS=7` |
+| *Planned:* Grant not redeemed | Deleted after **90 days** | `GRANT_RETENTION_DAYS=90` |
+| *Planned:* Identity key not used | Expires after **12 months**, with its friendships and grants | `IDENTITY_RETENTION_DAYS=365` |
 
 A share whose owner disappears becomes a tombstone first, so friends see "ended" for another 30 days before it goes.
 

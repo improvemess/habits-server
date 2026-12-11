@@ -1,5 +1,6 @@
 import type { OpenAPIV3_1 } from 'openapi-types';
 import { mergePaths, toJsonSchema } from './openapi/operation.js';
+import { openApiPaths as identitiesPaths } from './routes/identities.js';
 import { openApiPaths as invitePagePaths } from './routes/invite-page.js';
 import { openApiPaths as invitesPaths } from './routes/invites.js';
 import { openApiPaths as ownersPaths } from './routes/owners.js';
@@ -46,9 +47,13 @@ All tokens are opaque bearer tokens (\`Authorization: Bearer …\`) and stored o
 Device tokens start with \`dt_\`, reader tokens with \`rt_\`. Reader tokens are strictly
 read-only: every write with one is rejected with \`403\`.
 
+Identities (link-less sharing, see \`docs/link-less-sharing.md\`) authenticate with a challenge
+signature and receive a short-lived session token starting with \`it_\`.
+
 ## Errors
 
-Errors are JSON: \`{ "error": "…" }\`. Endpoints that check secrets are rate limited; failed
+Errors are JSON: \`{ "error": "…", "code": "…" }\`; \`code\` is a stable machine-readable string
+where clients need to tell causes apart. Endpoints that check secrets are rate limited; failed
 attempts count.
 `.trim();
 
@@ -65,6 +70,10 @@ export function buildOpenApiSpec(basePath: string): OpenAPIV3_1.Document {
       { name: 'Owners & devices', description: 'Owner identity and per-device tokens' },
       { name: 'Shares', description: 'Shared habits and their entries (owner devices)' },
       { name: 'Invites & subscriptions', description: 'Inviting friends and reading as a friend' },
+      {
+        name: 'Identities',
+        description: 'Device key pairs and challenge-signature login for link-less sharing',
+      },
       { name: 'System', description: 'Health, version and discovery' },
     ],
     components: {
@@ -76,6 +85,13 @@ export function buildOpenApiSpec(basePath: string): OpenAPIV3_1.Document {
           description:
             'Token of an owner device from `POST /api/v1/owners/{ownerId}/devices`. May read and write the shares of its owner.',
         },
+        IdentitySession: {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'it_…',
+          description:
+            'Short-lived session token of an identity from `POST /api/v1/identities/sessions` (challenge signature). Used on identity endpoints.',
+        },
         ReaderToken: {
           type: 'http',
           scheme: 'bearer',
@@ -86,6 +102,13 @@ export function buildOpenApiSpec(basePath: string): OpenAPIV3_1.Document {
       },
       schemas: { Error: toJsonSchema(errorSchema, 'output') },
     },
-    paths: mergePaths(systemPaths, ownersPaths, sharesPaths, invitesPaths, invitePagePaths),
+    paths: mergePaths(
+      systemPaths,
+      ownersPaths,
+      sharesPaths,
+      invitesPaths,
+      invitePagePaths,
+      identitiesPaths,
+    ),
   };
 }

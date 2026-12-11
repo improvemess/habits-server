@@ -11,7 +11,7 @@ function limiter(limit: number, skipSuccessfulRequests: boolean): RequestHandler
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     handler: (_req, res) => {
-      res.status(429).json({ error: 'Too many requests, try again later' });
+      res.status(429).json({ error: 'Too many requests, try again later', code: 'rate_limited' });
     },
   });
 }
@@ -24,3 +24,6 @@ export const apiRateLimit = (limit: number): RequestHandler => limiter(limit, fa
  * Only failed attempts count, so legitimate retries are never blocked.
  */
 export const secretRateLimit = (limit: number): RequestHandler => limiter(limit, true);
+
+/** Limit on every request (not only failed ones), e.g. for registrations. */
+export const countedRateLimit = (limit: number): RequestHandler => limiter(limit, false);

@@ -68,8 +68,12 @@ export const discoverySchema = z
   .object({
     apiVersions: z.array(z.string()).meta({ description: 'Supported API versions' }),
     version: z.string().meta({ description: 'Server version' }),
+    features: z.array(z.string()).optional().meta({
+      description:
+        'Optional features this server supports. `friends-v1`: link-less sharing with identities, friends and sealed key grants (docs/link-less-sharing.md). Older servers and the legacy discovery path omit this field.',
+    }),
   })
-  .meta({ examples: [{ apiVersions: ['v1'], version: '1.0.0' }] });
+  .meta({ examples: [{ apiVersions: ['v1'], version: '1.0.0', features: ['friends-v1'] }] });
 
 // --- owners & devices ---
 
@@ -298,3 +302,193 @@ export const readersSchema = z
 
 export type ShareStatus = z.infer<typeof shareStatusSchema>;
 export type EntryInput = z.infer<typeof entryInputSchema>;
+
+// --- identities (link-less sharing, docs/link-less-sharing.md) ---
+
+const EXAMPLE_IDENTITY_ID = 'c2a7e5d4-1b3f-4e6a-8d9c-0f1e2d3c4b5a';
+const EXAMPLE_CHALLENGE_ID = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+const EXAMPLE_X25519 = 'QJ1DMDxFd9yzUmDfZrGNxF09mb3lzV8PuUYSNrEYoDQ';
+const EXAMPLE_ED25519 = 'vVM1BBdMcA75oBJVVwq8IHz1qYIKBZAFAGWk86EkWcU';
+const EXAMPLE_SIGNATURE = 'A'.repeat(86);
+const EXAMPLE_FINGERPRINT = '084723888308934708575006657291598409693060654272711481412300';
+
+const publicKey = (curve: string): z.ZodString =>
+  z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{43}$/, { message: 'must be 32 bytes as base64url without padding' })
+    .meta({
+      description: `Raw 32-byte ${curve} public key, base64url without padding (43 characters)`,
+    });
+
+const signature = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{86}$/, {
+    message: 'must be a 64-byte Ed25519 signature as base64url without padding',
+  })
+  .meta({
+    description: 'Raw 64-byte Ed25519 signature, base64url without padding (86 characters)',
+  });
+
+const fingerprintSchema = z
+  .string()
+  .regex(/^[0-9]{60}$/)
+  .meta({ description: 'Canonical 60-digit fingerprint of an identity (spec section 3.2)' });
+
+const deviceTokenField = z.string().regex(/^dt_[A-Za-z0-9_-]+$/, {
+  message: 'must be a device token (`dt_…`)',
+});
+
+const MAX_NAME_LENGTH = 40;
+const label = z.string().trim().min(1).max(MAX_NAME_LENGTH);
+
+export const registerIdentitySchema = z
+  .object({
+    x25519PublicKey: publicKey('X25519'),
+    ed25519PublicKey: publicKey('Ed25519'),
+    signature: signature.meta({
+      description:
+        'Registration proof: Ed25519 signature of `improvemess-habits-share:v1:register LF {serverBaseUrl} LF {x25519PublicKey} LF {ed25519PublicKey}` with the new Ed25519 key (spec 3.5)',
+    }),
+    name: label.optional().meta({
+      description: 'Label of the device, shown only to the devices of the same person',
+    }),
+    deviceToken: deviceTokenField.optional().meta({
+      description:
+        'Device token of an owner: binds the identity (its person) to that owner, which is needed to share habits (spec 4.3)',
+    }),
+    endorsement: z
+      .object({
+        endorserIdentityId: uuidV4,
+        signature: signature.meta({
+          description:
+            'Signature of `improvemess-habits-share:v1:endorse LF {serverBaseUrl} LF {endorserFingerprint} LF {endorsedFingerprint}` by the endorser (spec 3.6)',
+        }),
+      })
+      .optional()
+      .meta({
+        description:
+          "Makes the new identity an additional device of the endorser's person instead of the root of a new person",
+      }),
+  })
+  .meta({
+    examples: [
+      {
+        x25519PublicKey: EXAMPLE_X25519,
+        ed25519PublicKey: EXAMPLE_ED25519,
+        signature: EXAMPLE_SIGNATURE,
+        name: 'Pixel 8',
+      },
+    ],
+  });
+
+export const identitySchema = z
+  .object({
+    identityId: uuidV4,
+    personId: uuidV4.meta({ description: 'Id of the root identity of the person' }),
+    fingerprint: fingerprintSchema.meta({
+      description: 'The client must recompute it from the keys and ignore this value',
+    }),
+    ownerId: uuidV4.nullable().meta({ description: 'Owner binding of the person, if any' }),
+    createdAt: timestamp,
+  })
+  .meta({
+    examples: [
+      {
+        identityId: EXAMPLE_IDENTITY_ID,
+        personId: EXAMPLE_IDENTITY_ID,
+        fingerprint: EXAMPLE_FINGERPRINT,
+        ownerId: null,
+        createdAt: '2026-12-01T10:00:00.000Z',
+      },
+    ],
+  });
+
+export const createChallengeSchema = z
+  .object({ identityId: uuidV4 })
+  .meta({ examples: [{ identityId: EXAMPLE_IDENTITY_ID }] });
+
+export const challengeSchema = z
+  .object({
+    challengeId: uuidV4,
+    nonce: z.string().meta({ description: '32 random bytes, base64url (43 characters)' }),
+    expiresAt: timestamp,
+  })
+  .meta({
+    examples: [
+      {
+        challengeId: EXAMPLE_CHALLENGE_ID,
+        nonce: 'YFKeldgH-KBK04ZWAugX807UsXa2Exa_DuhX2kWOZzA',
+        expiresAt: '2026-12-01T10:02:00.000Z',
+      },
+    ],
+  });
+
+export const createSessionSchema = z
+  .object({
+    identityId: uuidV4,
+    challengeId: uuidV4,
+    signature: signature.meta({
+      description:
+        'Signature of `improvemess-habits-share:v1:auth LF {serverBaseUrl} LF {identityId} LF {challengeId} LF {nonce}` (spec 3.5)',
+    }),
+  })
+  .meta({
+    examples: [
+      {
+        identityId: EXAMPLE_IDENTITY_ID,
+        challengeId: EXAMPLE_CHALLENGE_ID,
+        signature: EXAMPLE_SIGNATURE,
+      },
+    ],
+  });
+
+export const sessionSchema = z
+  .object({
+    sessionToken: z.string().meta({
+      description: 'Bearer token (`it_…`) for identity endpoints. Shown only once; stored as hash.',
+    }),
+    expiresAt: timestamp,
+  })
+  .meta({
+    examples: [{ sessionToken: 'it_q5h0lW4mZy0bJ2…', expiresAt: '2026-12-01T10:15:00.000Z' }],
+  });
+
+export const identitiesSchema = z
+  .object({
+    identities: z.array(
+      z.object({
+        identityId: uuidV4,
+        personId: uuidV4,
+        name: z.string().nullable(),
+        fingerprint: fingerprintSchema,
+        state: z.enum(['active', 'expired']),
+        createdAt: timestamp,
+        lastUsedAt: timestamp,
+      }),
+    ),
+  })
+  .meta({
+    examples: [
+      {
+        identities: [
+          {
+            identityId: EXAMPLE_IDENTITY_ID,
+            personId: EXAMPLE_IDENTITY_ID,
+            name: 'Pixel 8',
+            fingerprint: EXAMPLE_FINGERPRINT,
+            state: 'active',
+            createdAt: '2026-12-01T10:00:00.000Z',
+            lastUsedAt: '2026-12-01T10:05:00.000Z',
+          },
+        ],
+      },
+    ],
+  });
+
+export const bindOwnerSchema = z
+  .object({ deviceToken: deviceTokenField })
+  .meta({ examples: [{ deviceToken: 'dt_q5h0lW4mZy0bJ2…' }] });
+
+export const ownerBindingSchema = z
+  .object({ ownerId: uuidV4 })
+  .meta({ examples: [{ ownerId: EXAMPLE_OWNER_ID }] });

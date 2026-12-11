@@ -3,33 +3,41 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import swaggerUi from 'swagger-ui-express';
 import { type Clock, systemClock } from './clock.js';
-import { type Config, type Retention } from './config.js';
+import { type Config } from './config.js';
 import { type Database } from './db/database.js';
 import { notFound } from './errors.js';
+import { normalizeServerUrl } from './server-url.js';
 import { errorHandler } from './middleware/error-handler.js';
-import { apiRateLimit, secretRateLimit } from './middleware/rate-limit.js';
+import { apiRateLimit, countedRateLimit, secretRateLimit } from './middleware/rate-limit.js';
 import { buildOpenApiSpec } from './openapi.js';
+import { createIdentitiesRouter } from './routes/identities.js';
 import { createInvitePageRouter } from './routes/invite-page.js';
 import { createInvitesRouter } from './routes/invites.js';
 import { createOwnersRouter } from './routes/owners.js';
+import { type ServerUrl } from './routes/server-url.js';
 import { createSharesRouter, type InviteUrl } from './routes/shares.js';
 import { createSystemRouter } from './routes/system.js';
+import { type TokenAuthenticator, createAuthenticator } from './services/auth.js';
+import { IdentityService } from './services/identity-service.js';
 import { OwnerService } from './services/owner-service.js';
 import { ShareService } from './services/share-service.js';
 
 export interface Services {
   owners: OwnerService;
   shares: ShareService;
+  identities: IdentityService;
+  /** Resolves any bearer token (device, reader, identity session). */
+  auth: TokenAuthenticator;
 }
 
-export function createServices(
-  db: Database,
-  retention: Retention,
-  clock: Clock = systemClock,
-): Services {
+export function createServices(db: Database, config: Config, clock: Clock = systemClock): Services {
+  const owners = new OwnerService(db, clock);
+  const identities = new IdentityService(db, clock, config.friends, owners);
   return {
-    owners: new OwnerService(db, clock),
-    shares: new ShareService(db, clock, retention),
+    owners,
+    shares: new ShareService(db, clock, config.retention),
+    identities,
+    auth: createAuthenticator(owners, identities),
   };
 }
 
@@ -47,24 +55,35 @@ export function createRouters(
 ): { prefix: string; router: Router }[] {
   const secretLimit = secretRateLimit(config.rateLimit.secrets);
   const spec = buildOpenApiSpec(config.basePath);
-  const inviteUrl: InviteUrl = (req, code) => {
-    const base =
-      config.publicUrl !== ''
-        ? config.publicUrl
-        : `${req.protocol}://${req.get('host') ?? 'localhost'}${config.basePath}`;
-    return `${base}/invite/${code}`;
-  };
+  const countedLimit = countedRateLimit(config.rateLimit.identities);
+  const baseUrl = (req: Parameters<InviteUrl>[0]): string =>
+    config.publicUrl !== ''
+      ? config.publicUrl
+      : `${req.protocol}://${req.get('host') ?? 'localhost'}${config.basePath}`;
+  const inviteUrl: InviteUrl = (req, code) => `${baseUrl(req)}/invite/${code}`;
+  /** The normalized base URL that signed messages of the friends protocol are bound to. */
+  const serverUrl: ServerUrl = (req) => normalizeServerUrl(baseUrl(req));
   return [
     { prefix: '', router: createSystemRouter(spec, config.basePath) },
     { prefix: '', router: createInvitePageRouter(services.shares, config.appDownloadUrl) },
-    { prefix: '/api/v1', router: createOwnersRouter(services.owners, secretLimit) },
+    { prefix: '/api/v1', router: createOwnersRouter(services.auth, services.owners, secretLimit) },
     {
       prefix: '/api/v1',
-      router: createSharesRouter(services.owners, services.shares, inviteUrl),
+      router: createSharesRouter(services.auth, services.shares, inviteUrl),
     },
     {
       prefix: '/api/v1',
-      router: createInvitesRouter(services.owners, services.shares, secretLimit),
+      router: createInvitesRouter(services.auth, services.shares, secretLimit),
+    },
+    {
+      prefix: '/api/v1',
+      router: createIdentitiesRouter(
+        services.auth,
+        services.identities,
+        serverUrl,
+        countedLimit,
+        secretLimit,
+      ),
     },
   ];
 }

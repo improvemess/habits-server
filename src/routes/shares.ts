@@ -13,7 +13,7 @@ import {
   shareQuerySchema,
   shareSchema,
 } from '../schemas.js';
-import { type OwnerService } from '../services/owner-service.js';
+import { type TokenAuthenticator } from '../services/auth.js';
 import { type ShareService, type ShareView } from '../services/share-service.js';
 import { parse } from '../validation.js';
 
@@ -191,13 +191,13 @@ function shareJson(share: ShareView): Record<string, unknown> {
 export type InviteUrl = (req: Request, code: string) => string;
 
 export function createSharesRouter(
-  owners: OwnerService,
+  auth: TokenAuthenticator,
   shares: ShareService,
   inviteUrl: InviteUrl,
 ): Router {
   const router = Router();
-  const deviceAuth = authenticate(owners, 'device');
-  const anyAuth = authenticate(owners, 'device', 'reader');
+  const deviceAuth = authenticate(auth, 'device');
+  const anyAuth = authenticate(auth, 'device', 'reader');
   const shareId = (req: Request): string => String(req.params['shareId']);
 
   router.post('/shares', deviceAuth, (req: Request, res: Response) => {

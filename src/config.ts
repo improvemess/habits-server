@@ -41,6 +41,10 @@ const envSchema = z.object({
   CLEANUP_INTERVAL_HOURS: z.coerce.number().positive().default(24),
   RATE_LIMIT_API: z.coerce.number().int().positive().default(600),
   RATE_LIMIT_SECRETS: z.coerce.number().int().positive().default(20),
+  RATE_LIMIT_IDENTITIES: z.coerce.number().int().positive().default(10),
+  CHALLENGE_TTL_SECONDS: z.coerce.number().int().positive().default(120),
+  SESSION_TTL_MINUTES: z.coerce.number().int().positive().default(15),
+  MAX_DEVICES_PER_PERSON: z.coerce.number().int().positive().default(10),
 });
 
 /** Retention periods in milliseconds. */
@@ -51,6 +55,15 @@ export interface Retention {
   shareDeleteAfter: number;
   reader: number;
   device: number;
+}
+
+/** Limits and lifetimes of link-less sharing (identities, friends, grants). */
+export interface FriendsConfig {
+  /** Lifetime of a login challenge in milliseconds. */
+  challengeTtl: number;
+  /** Lifetime of an identity session in milliseconds. */
+  sessionTtl: number;
+  maxDevicesPerPerson: number;
 }
 
 export interface Config {
@@ -64,8 +77,9 @@ export interface Config {
   /** Where the invite landing page tells friends to get the app. */
   appDownloadUrl: string;
   retention: Retention;
+  friends: FriendsConfig;
   cleanupInterval: number;
-  rateLimit: { api: number; secrets: number };
+  rateLimit: { api: number; secrets: number; identities: number };
 }
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
@@ -89,7 +103,16 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       reader: e.READER_RETENTION_DAYS * DAY_MS,
       device: e.DEVICE_RETENTION_DAYS * DAY_MS,
     },
+    friends: {
+      challengeTtl: e.CHALLENGE_TTL_SECONDS * 1000,
+      sessionTtl: e.SESSION_TTL_MINUTES * 60 * 1000,
+      maxDevicesPerPerson: e.MAX_DEVICES_PER_PERSON,
+    },
     cleanupInterval: e.CLEANUP_INTERVAL_HOURS * HOUR_MS,
-    rateLimit: { api: e.RATE_LIMIT_API, secrets: e.RATE_LIMIT_SECRETS },
+    rateLimit: {
+      api: e.RATE_LIMIT_API,
+      secrets: e.RATE_LIMIT_SECRETS,
+      identities: e.RATE_LIMIT_IDENTITIES,
+    },
   };
 }

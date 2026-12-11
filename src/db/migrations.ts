@@ -73,4 +73,46 @@ export const migrations: readonly string[] = [
   CREATE INDEX readers_share ON readers(share_id);
   CREATE INDEX readers_last_seen ON readers(last_seen_at);
   `,
+  // Identities for link-less sharing (docs/link-less-sharing.md 9.6): device key
+  // pairs, login challenges and sessions. Only public keys and hashes are stored.
+  `
+  CREATE TABLE identities (
+    id           TEXT PRIMARY KEY,
+    -- id of the root identity of the person this device belongs to
+    person_id    TEXT NOT NULL,
+    x25519_pub   TEXT NOT NULL,
+    ed25519_pub  TEXT NOT NULL,
+    fingerprint  TEXT NOT NULL,
+    name         TEXT,
+    -- owner binding of the whole person (kept equal on all of its devices)
+    owner_id     TEXT REFERENCES owners(id) ON DELETE SET NULL,
+    endorsed_by  TEXT,
+    endorsement  TEXT,
+    created_at   INTEGER NOT NULL,
+    last_used_at INTEGER NOT NULL,
+    -- set when the device was removed or expired; the row stays while it is referenced
+    expired_at   INTEGER,
+    UNIQUE (x25519_pub, ed25519_pub)
+  );
+  CREATE INDEX identities_person ON identities(person_id);
+  CREATE INDEX identities_owner ON identities(owner_id);
+  CREATE INDEX identities_last_used ON identities(last_used_at);
+
+  CREATE TABLE challenges (
+    id          TEXT PRIMARY KEY,
+    identity_id TEXT NOT NULL REFERENCES identities(id) ON DELETE CASCADE,
+    nonce       TEXT NOT NULL,
+    expires_at  INTEGER NOT NULL
+  );
+  CREATE INDEX challenges_expires ON challenges(expires_at);
+
+  CREATE TABLE sessions (
+    token_hash  TEXT PRIMARY KEY,
+    identity_id TEXT NOT NULL REFERENCES identities(id) ON DELETE CASCADE,
+    created_at  INTEGER NOT NULL,
+    expires_at  INTEGER NOT NULL
+  );
+  CREATE INDEX sessions_identity ON sessions(identity_id);
+  CREATE INDEX sessions_expires ON sessions(expires_at);
+  `,
 ];
