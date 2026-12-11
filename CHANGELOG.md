@@ -1,3 +1,9 @@
+## [1.2.0](https://github.com/improvemess/habits-server/compare/v1.1.0...v1.2.0) (2026-12-11)
+
+### Features
+
+* add machine-readable error codes to invite redemption failures ([#23](https://github.com/improvemess/habits-server/issues/23)) ([96f2bb8](https://github.com/improvemess/habits-server/commit/96f2bb860344f72f89212b4d08d28da9ab0dfea2))
+
 ## [1.1.0](https://github.com/improvemess/habits-server/compare/v1.0.1...v1.1.0) (2026-12-11)
 
 ### Features
