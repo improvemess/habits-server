@@ -1,3 +1,9 @@
+## [1.1.0](https://github.com/improvemess/habits-server/compare/v1.0.1...v1.1.0) (2026-12-11)
+
+### Features
+
+* rename to Improvemess Habits with new discovery path and habits.db ([#18](https://github.com/improvemess/habits-server/issues/18)) ([315320d](https://github.com/improvemess/habits-server/commit/315320ded69410058cbf7a514082770922b2ae7a)), closes [improvemess/habits-share-server#6](https://github.com/improvemess/habits-share-server/issues/6)
+
 ## [1.0.1](https://github.com/improvemess/habits-server/compare/v1.0.0...v1.0.1) (2026-11-24)
 
 ### Bug Fixes
