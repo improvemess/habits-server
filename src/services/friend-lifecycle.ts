@@ -60,7 +60,7 @@ export function endFriendship(
 }
 
 /** Ends every active friendship of a person, e.g. when its last device is gone. */
-export function endFriendshipsOfPerson(
+function endFriendshipsOfPerson(
   db: Database,
   personId: string,
   reason: EndedReason,
@@ -73,9 +73,35 @@ export function endFriendshipsOfPerson(
 }
 
 /** Cancels the pending requests in which the person takes part, in either role. */
-export function cancelPendingRequestsOfPerson(db: Database, personId: string, now: number): void {
+function cancelPendingRequestsOfPerson(db: Database, personId: string, now: number): void {
   db.prepare(
     `UPDATE friend_requests SET state = 'cancelled', decided_at = ?
      WHERE state = 'pending' AND (issuer_person_id = ? OR requester_person_id = ?)`,
   ).run(now, personId, personId);
+}
+
+/**
+ * Marks an identity expired (removed by its person or unused for too long) and drops everything
+ * that only makes sense while it is active: sessions, challenges, open friend codes and the
+ * grants addressed to it. The row stays, because friends may still need its keys to verify
+ * endorsements. When it was the last device of its person, all friendships of the person end
+ * with `identity_expired` and its pending requests are cancelled.
+ */
+export function expireIdentity(db: Database, identityId: string, now: number): void {
+  db.prepare('UPDATE identities SET expired_at = ? WHERE id = ?').run(now, identityId);
+  db.prepare('DELETE FROM sessions WHERE identity_id = ?').run(identityId);
+  db.prepare('DELETE FROM challenges WHERE identity_id = ?').run(identityId);
+  db.prepare('DELETE FROM friend_codes WHERE identity_id = ?').run(identityId);
+  db.prepare('DELETE FROM grants WHERE recipient_identity_id = ?').run(identityId);
+  const identity = db.prepare('SELECT person_id FROM identities WHERE id = ?').get(identityId) as
+    { person_id: string } | undefined;
+  if (identity === undefined) return;
+  const active = db
+    .prepare('SELECT 1 FROM identities WHERE person_id = ? AND expired_at IS NULL')
+    .get(identity.person_id);
+  if (active === undefined) {
+    // the last device is gone: the person can neither confirm nor receive anything
+    endFriendshipsOfPerson(db, identity.person_id, 'identity_expired', now);
+    cancelPendingRequestsOfPerson(db, identity.person_id, now);
+  }
 }

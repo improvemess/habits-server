@@ -1,6 +1,7 @@
 import { type Clock } from '../clock.js';
 import { type Retention } from '../config.js';
 import { type Database, transaction } from '../db/database.js';
+import { expireIdentity } from './friend-lifecycle.js';
 import { type ShareService } from './share-service.js';
 
 /** Grace period before an owner without devices and shares is removed. */
@@ -22,7 +23,9 @@ export interface CleanupResult {
   sessionsDeleted: number;
   friendCodesDeleted: number;
   friendRequestsDeleted: number;
+  identitiesExpired: number;
   friendshipsDeleted: number;
+  identitiesDeleted: number;
   grantsDeleted: number;
   ownersDeleted: number;
 }
@@ -44,6 +47,9 @@ export interface CleanupResult {
  *   or `friend_code_expired`)
  * - friend requests: decided or expired ones are deleted after `tombstone`
  * - ended friendships: deleted after `tombstone`
+ * - identities not used for `identity`: expire, which ends the friendships of a person without
+ *   active device and deletes the grants for the identity; their rows go once nothing refers to
+ *   them any more
  * - grants not redeemed: expire after `grant` (until a day later they answer `grant_expired`),
  *   redeemed ones are kept as an empty marker for `tombstone`
  */
@@ -62,15 +68,24 @@ export function runCleanup(
       .all(now - retention.shareDeleteAfter) as { id: string }[];
     for (const share of stale) shares.endShare(share.id, now);
 
+    const unused = db
+      .prepare('SELECT id FROM identities WHERE expired_at IS NULL AND last_used_at <= ?')
+      .all(now - retention.identity) as { id: string }[];
+    for (const identity of unused) expireIdentity(db, identity.id, now);
+
     const tombstones = db
       .prepare('DELETE FROM shares WHERE ended_at IS NOT NULL AND ended_at <= ?')
       .run(now - retention.tombstone);
+    // a reader of a grant counts as used while its device identity is used (spec section 11)
     const readers = db
       .prepare(
         `DELETE FROM readers
-         WHERE (revoked_at IS NULL AND last_seen_at <= ?) OR (revoked_at IS NOT NULL AND revoked_at <= ?)`,
+         WHERE (revoked_at IS NULL AND last_seen_at <= ?
+                AND NOT EXISTS (SELECT 1 FROM identities i
+                                WHERE i.id = readers.identity_id AND i.last_used_at > ?))
+            OR (revoked_at IS NOT NULL AND revoked_at <= ?)`,
       )
-      .run(now - retention.reader, now - retention.tombstone);
+      .run(now - retention.reader, now - retention.reader, now - retention.tombstone);
     const invites = db.prepare('DELETE FROM invites WHERE expires_at <= ?').run(now);
     const devices = db
       .prepare('DELETE FROM devices WHERE last_seen_at <= ?')
@@ -90,6 +105,23 @@ export function runCleanup(
       .run(now - retention.tombstone, now - retention.tombstone);
     const friendships = db
       .prepare("DELETE FROM friendships WHERE state = 'ended' AND ended_at <= ?")
+      .run(now - retention.tombstone);
+    // expired identities that no friendship, request or reader refers to any more, and whose
+    // person has no active device
+    const identities = db
+      .prepare(
+        `DELETE FROM identities
+         WHERE expired_at IS NOT NULL AND expired_at <= ?
+           AND NOT EXISTS (SELECT 1 FROM identities a
+                           WHERE a.person_id = identities.person_id AND a.expired_at IS NULL)
+           AND NOT EXISTS (SELECT 1 FROM friendships f
+                           WHERE f.person_a = identities.person_id OR f.person_b = identities.person_id)
+           AND NOT EXISTS (SELECT 1 FROM friend_requests r
+                           WHERE r.issuer_person_id = identities.person_id
+                              OR r.requester_person_id = identities.person_id)
+           AND NOT EXISTS (SELECT 1 FROM readers rd WHERE rd.identity_id = identities.id)
+           AND NOT EXISTS (SELECT 1 FROM grants g WHERE g.sender_identity_id = identities.id)`,
+      )
       .run(now - retention.tombstone);
     const grants = db
       .prepare(
@@ -116,7 +148,9 @@ export function runCleanup(
       sessionsDeleted: Number(sessions.changes),
       friendCodesDeleted: Number(friendCodes.changes),
       friendRequestsDeleted: Number(friendRequests.changes),
+      identitiesExpired: unused.length,
       friendshipsDeleted: Number(friendships.changes),
+      identitiesDeleted: Number(identities.changes),
       grantsDeleted: Number(grants.changes),
       ownersDeleted: Number(owners.changes),
     };
