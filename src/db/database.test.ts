@@ -1,8 +1,8 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import { openDatabase, schemaVersion, transaction } from './database.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { migrateLegacyDatabaseFile, openDatabase, schemaVersion, transaction } from './database.js';
 import { migrations } from './migrations.js';
 
 const dirs: string[] = [];
@@ -12,7 +12,7 @@ afterEach(() => {
 
 describe('openDatabase', () => {
   it('creates the file and applies all migrations once', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'uhabits-server-'));
+    const dir = mkdtempSync(join(tmpdir(), 'habits-server-'));
     dirs.push(dir);
     const path = join(dir, 'nested', 'test.db');
     const db = openDatabase(path);
@@ -27,7 +27,7 @@ describe('openDatabase', () => {
   });
 
   it('refuses a database from a newer server', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'uhabits-server-'));
+    const dir = mkdtempSync(join(tmpdir(), 'habits-server-'));
     dirs.push(dir);
     const path = join(dir, 'test.db');
     const db = openDatabase(path);
@@ -41,6 +41,58 @@ describe('openDatabase', () => {
     expect(() =>
       db.prepare("INSERT INTO shares VALUES ('s', 'missing', 'm', 1, 1, 1, NULL)").run(),
     ).toThrow(/FOREIGN KEY/);
+  });
+});
+
+describe('migrateLegacyDatabaseFile', () => {
+  function tempDir(): string {
+    const dir = mkdtempSync(join(tmpdir(), 'habits-server-'));
+    dirs.push(dir);
+    return dir;
+  }
+
+  it('moves a legacy database to habits.db and keeps its data', () => {
+    const dir = tempDir();
+    const legacy = openDatabase(join(dir, 'uhabits.db'));
+    legacy.prepare("INSERT INTO owners VALUES ('o', 'h', 1, 1)").run();
+    legacy.close();
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const db = openDatabase(join(dir, 'habits.db'));
+
+    expect(db.prepare('SELECT id FROM owners').all()).toEqual([{ id: 'o' }]);
+    expect(existsSync(join(dir, 'uhabits.db'))).toBe(false);
+    db.close();
+  });
+
+  it('moves the WAL side files along', () => {
+    const dir = tempDir();
+    for (const suffix of ['', '-wal', '-shm']) writeFileSync(join(dir, `uhabits.db${suffix}`), '');
+
+    expect(migrateLegacyDatabaseFile(join(dir, 'habits.db'))).toBe(true);
+
+    for (const suffix of ['', '-wal', '-shm']) {
+      expect(existsSync(join(dir, `habits.db${suffix}`))).toBe(true);
+      expect(existsSync(join(dir, `uhabits.db${suffix}`))).toBe(false);
+    }
+  });
+
+  it('leaves everything alone if habits.db already exists', () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, 'habits.db'), '');
+    writeFileSync(join(dir, 'uhabits.db'), '');
+
+    expect(migrateLegacyDatabaseFile(join(dir, 'habits.db'))).toBe(false);
+    expect(existsSync(join(dir, 'uhabits.db'))).toBe(true);
+  });
+
+  it('only applies to the default file name', () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, 'uhabits.db'), '');
+
+    expect(migrateLegacyDatabaseFile(join(dir, 'custom.db'))).toBe(false);
+    expect(migrateLegacyDatabaseFile(join(dir, 'nothing-here', 'habits.db'))).toBe(false);
+    expect(existsSync(join(dir, 'uhabits.db'))).toBe(true);
   });
 });
 

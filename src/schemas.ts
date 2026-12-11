@@ -25,7 +25,7 @@ const ownerSecret = z
 const timestamp = z.iso.datetime({ offset: true });
 
 /**
- * Opaque ciphertext produced by the app (AES-256-GCM, see oliverlorenz/uhabits#30):
+ * Opaque ciphertext produced by the app (AES-256-GCM, see improvemess/habits#30):
  * a version prefix such as `v1.` followed by base64url without padding. The
  * server never decrypts it and never sees the key; it only checks the shape.
  */

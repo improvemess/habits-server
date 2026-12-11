@@ -33,7 +33,7 @@ describe('shares', () => {
   });
 
   it('accepts a payload sealed by the app', async () => {
-    // Produced by ShareCipher in oliverlorenz/uhabits (#30, #39): `v1.` + base64url.
+    // Produced by ShareCipher in improvemess/habits (#30, #39): `v1.` + base64url.
     const sealed = 'v1.ZGVmZ2hpamtsbW5vMzmtEhidM7wEQAatiUcXHAwFBpyee1zycXEIv-c16g';
     const { app } = createHarness();
     const owner = await createOwner(app);

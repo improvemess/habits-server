@@ -30,8 +30,8 @@ const envSchema = z.object({
       if (value === 'false' || value === '') return false;
       return /^\d+$/.test(value) ? Number(value) : value;
     }),
-  DATABASE_PATH: z.string().min(1).default('./data/uhabits.db'),
-  APP_DOWNLOAD_URL: z.url().default('https://github.com/oliverlorenz/uhabits/releases'),
+  DATABASE_PATH: z.string().min(1).default('./data/habits.db'),
+  APP_DOWNLOAD_URL: z.url().default('https://github.com/improvemess/habits/releases'),
   INVITE_TTL_DAYS: days(7),
   TOMBSTONE_RETENTION_DAYS: days(30),
   SHARE_INACTIVE_AFTER_DAYS: days(90),

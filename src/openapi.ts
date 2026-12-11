@@ -8,7 +8,7 @@ import { appVersion, openApiPaths as systemPaths } from './routes/system.js';
 import { errorSchema } from './schemas.js';
 
 const DESCRIPTION = `
-Server for sharing single habits of [Loop Habit Tracker](https://github.com/oliverlorenz/uhabits)
+Server for sharing single habits of [Improvemess Habits](https://github.com/improvemess/habits)
 with a small circle of friends. Only the owner checks a habit off; friends can only read it.
 There are no accounts and no e-mail addresses.
 
@@ -38,7 +38,7 @@ and to clean up.
 ## Several servers
 
 Anyone can run a server, and friends may use different ones. The app checks a server with
-\`GET /.well-known/uhabits-server\` before using it; the invite link carries its server as origin.
+\`GET /.well-known/improvemess-habits-server\` before using it; the invite link carries its server as origin.
 
 ## Tokens
 
@@ -56,7 +56,7 @@ export function buildOpenApiSpec(basePath: string): OpenAPIV3_1.Document {
   return {
     openapi: '3.1.0',
     info: {
-      title: 'uhabits-server',
+      title: 'habits-server',
       version: appVersion(),
       description: DESCRIPTION,
     },

@@ -30,9 +30,13 @@ The package is **ESM-only**: relative imports need explicit `.js` extensions. It
 - Shares of other owners answer `404`, not `403`, so ids do not leak.
 - Endpoints that check secrets use `secretLimit`, which counts only failed attempts.
 
+### Naming
+
+The app is **Improvemess Habits** ([improvemess/habits](https://github.com/improvemess/habits)). Do not use its old names (uhabits, Loop Habit Tracker) outside the app repo. The only exceptions are the legacy identifiers that installed app versions still use: the discovery alias `/.well-known/uhabits-server`, the invite scheme `uhabits://` and the `uhabits.db` file migration. They go away in phase 2 of improvemess/habits-share-server#6.
+
 ### End-to-end encryption
 
-The server never sees the share key and never decrypts anything. `meta` and entry `data` are opaque strings: a version prefix such as `v1.` followed by base64url (see oliverlorenz/uhabits#30). Only ids, `date`, `updatedAt` and server timestamps are plain text. Never add features that would need the content.
+The server never sees the share key and never decrypts anything. `meta` and entry `data` are opaque strings: a version prefix such as `v1.` followed by base64url (see improvemess/habits#30). Only ids, `date`, `updatedAt` and server timestamps are plain text. Never add features that would need the content.
 
 ### Sync semantics
 
@@ -45,4 +49,4 @@ The ESLint rules match com_oliverlorenz_api: explicit return types, explicit mem
 
 ## Release
 
-PR titles follow Conventional Commits and drive semantic-release on `main` (`feat` = minor, `fix`/`perf` = patch, `!` = major). A release builds and pushes `ghcr.io/oliverlorenz/uhabits-server`. Never bump versions by hand.
+PR titles follow Conventional Commits and drive semantic-release on `main` (`feat` = minor, `fix`/`perf` = patch, `!` = major). A release builds and pushes `ghcr.io/improvemess/habits-server`. Never bump versions by hand.

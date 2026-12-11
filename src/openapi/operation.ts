@@ -31,6 +31,8 @@ export interface OperationSpec {
   responses: Record<number, ResponseSpec>;
   /** Possible error responses with a description of when they happen. */
   errors?: Partial<Record<ErrorStatus, string>>;
+  /** Marks the operation as deprecated (kept only for older clients). */
+  deprecated?: boolean;
 }
 
 const SECURITY: Record<OperationAuth, OpenAPIV3_1.SecurityRequirementObject[]> = {
@@ -115,6 +117,7 @@ export function operation(spec: OperationSpec): OpenAPIV3_1.PathsObject {
     description: spec.description,
     operationId: operationId(spec.method, spec.path),
     security: SECURITY[spec.auth],
+    ...(spec.deprecated === true ? { deprecated: true } : {}),
     ...(parameters.length > 0 ? { parameters } : {}),
     ...(spec.body !== undefined
       ? {
