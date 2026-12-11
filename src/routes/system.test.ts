@@ -26,10 +26,18 @@ describe('system endpoints', () => {
     expect((await request(app).get('/version').expect(200)).body).toEqual({ version: '1.2.3' });
   });
 
-  it('GET /.well-known/uhabits-server', async () => {
+  it('GET /.well-known/improvemess-habits-server', async () => {
+    const { app } = createHarness();
+    const res = await request(app).get('/.well-known/improvemess-habits-server').expect(200);
+    expect(res.body).toEqual({ apiVersions: ['v1'], version: 'dev' });
+  });
+
+  it('still answers discovery on the legacy path for older apps', async () => {
     const { app } = createHarness();
     const res = await request(app).get('/.well-known/uhabits-server').expect(200);
     expect(res.body).toEqual({ apiVersions: ['v1'], version: 'dev' });
+    const spec = await request(app).get('/openapi.json').expect(200);
+    expect(spec.body.paths['/.well-known/uhabits-server'].get.deprecated).toBe(true);
   });
 
   it('serves the docs and the spec without auth', async () => {
@@ -52,7 +60,7 @@ describe('BASE_PATH', () => {
   it('mounts everything below the base path', async () => {
     const { app } = createHarness({ BASE_PATH: '/habits/' });
     await request(app).get('/habits/health').expect(200);
-    await request(app).get('/habits/.well-known/uhabits-server').expect(200);
+    await request(app).get('/habits/.well-known/improvemess-habits-server').expect(200);
     await request(app).get('/habits').expect(302).expect('Location', '/habits/docs');
     const spec = await request(app).get('/habits/openapi.json').expect(200);
     expect(spec.body.servers).toEqual([{ url: '/habits' }]);

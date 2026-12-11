@@ -124,14 +124,14 @@ jobs:
           context: .
           push: false
           load: true
-          tags: uhabits-server:ci
+          tags: habits-server:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Smoke test
         run: |
-          docker run -d --name smoke -p 3000:3000 uhabits-server:ci
+          docker run -d --name smoke -p 3000:3000 habits-server:ci
           for i in $(seq 1 20); do
-            curl -fsS http://localhost:3000/.well-known/uhabits-server && exit 0
+            curl -fsS http://localhost:3000/.well-known/improvemess-habits-server && exit 0
             sleep 1
           done
           docker logs smoke

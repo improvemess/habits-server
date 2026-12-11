@@ -6,6 +6,21 @@ import { discoverySchema, healthSchema, versionSchema } from '../schemas.js';
 
 const API_VERSIONS = ['v1'];
 
+/** Discovery path the app checks before it uses a server. */
+const DISCOVERY_PATH = '/.well-known/improvemess-habits-server';
+
+/**
+ * Discovery path of app versions before the rename to Improvemess Habits.
+ * Removed once no supported app version calls it (improvemess/habits-share-server#6).
+ */
+const LEGACY_DISCOVERY_PATH = '/.well-known/uhabits-server';
+
+const discoveryDescription = [
+  'The app calls this before it uses a server, e.g. after the user entered a server URL or',
+  'opened an invite link. It lives below the configured base path, so a server mounted at',
+  `\`https://example.com/habits\` answers at \`https://example.com/habits${DISCOVERY_PATH}\`.`,
+].join(' ');
+
 export const appVersion = (): string => process.env['APP_VERSION'] ?? 'dev';
 
 export const openApiPaths = mergePaths(
@@ -29,16 +44,26 @@ export const openApiPaths = mergePaths(
   }),
   operation({
     method: 'get',
-    path: '/.well-known/uhabits-server',
+    path: DISCOVERY_PATH,
     tag: 'System',
     summary: 'Server discovery',
-    description: [
-      'The app calls this before it uses a server, e.g. after the user entered a server URL or',
-      'opened an invite link. It lives below the configured base path, so a server mounted at',
-      '`https://example.com/habits` answers at `https://example.com/habits/.well-known/uhabits-server`.',
-    ].join(' '),
+    description: discoveryDescription,
     auth: 'none',
-    responses: { 200: { description: 'This is a uhabits server', schema: discoverySchema } },
+    responses: {
+      200: { description: 'This is an Improvemess Habits server', schema: discoverySchema },
+    },
+  }),
+  operation({
+    method: 'get',
+    path: LEGACY_DISCOVERY_PATH,
+    tag: 'System',
+    summary: 'Server discovery (legacy path)',
+    description: `Same as \`${DISCOVERY_PATH}\`, for app versions before the rename to Improvemess Habits.`,
+    auth: 'none',
+    deprecated: true,
+    responses: {
+      200: { description: 'This is an Improvemess Habits server', schema: discoverySchema },
+    },
   }),
   operation({
     method: 'get',
@@ -76,9 +101,11 @@ export function createSystemRouter(spec: OpenAPIV3_1.Document, basePath: string)
     res.json({ version: appVersion() });
   });
 
-  router.get('/.well-known/uhabits-server', (_req: Request, res: Response) => {
+  const discovery = (_req: Request, res: Response): void => {
     res.json({ apiVersions: API_VERSIONS, version: appVersion() });
-  });
+  };
+  router.get(DISCOVERY_PATH, discovery);
+  router.get(LEGACY_DISCOVERY_PATH, discovery);
 
   return router;
 }

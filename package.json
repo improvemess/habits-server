@@ -1,8 +1,8 @@
 {
-  "name": "uhabits-server",
+  "name": "habits-server",
   "version": "0.0.0",
   "private": true,
-  "description": "Server for sharing habits with friends (Loop Habit Tracker / uhabits)",
+  "description": "Server for sharing habits with friends in Improvemess Habits",
   "type": "module",
   "main": "dist/index.js",
   "scripts": {
@@ -29,7 +29,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/oliverlorenz/uhabits-server.git"
+    "url": "git+https://github.com/improvemess/habits-server.git"
   },
   "license": "UNLICENSED",
   "engines": {

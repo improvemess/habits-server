@@ -19,7 +19,7 @@ ARG APP_VERSION=dev
 ENV NODE_ENV=production \
     APP_VERSION=$APP_VERSION \
     PORT=3000 \
-    DATABASE_PATH=/data/uhabits.db
+    DATABASE_PATH=/data/habits.db
 
 WORKDIR /app
 

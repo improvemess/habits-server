@@ -17,7 +17,7 @@ const stopCleanup = scheduleCleanup(
 );
 
 const server = createApp(config, services).listen(config.port, () => {
-  console.log(`uhabits-server listening on port ${config.port}${config.basePath}`);
+  console.log(`habits-server listening on port ${config.port}${config.basePath}`);
   console.log(`Docs: ${config.basePath}/docs`);
 });
 

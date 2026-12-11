@@ -114,7 +114,7 @@ describe('GET /invite/{code}', () => {
       .set('Accept-Language', 'de-DE,de;q=0.9')
       .expect(200)
       .expect('Content-Type', /text\/html/);
-    expect(res.text).toContain('In Loop öffnen');
+    expect(res.text).toContain('In Improvemess Habits öffnen');
     expect(res.text).toContain('uhabits://invite?');
     expect(res.text).toContain(JSON.stringify(code));
     expect(res.text).not.toContain('c2VjcmV0LW5hbWU');
@@ -129,7 +129,7 @@ describe('GET /invite/{code}', () => {
     const owner = await createOwner(app);
     const code = await createInvite(app, owner, await createShare(app, owner));
     const res = await request(app).get(`/invite/${code}`).expect(200);
-    expect(res.text).toContain('Open in Loop');
+    expect(res.text).toContain('Open in Improvemess Habits');
   });
 
   it('shows redeemed, expired, ended and unknown invites without the script', async () => {

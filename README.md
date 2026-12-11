@@ -1,12 +1,12 @@
-# uhabits-server
+# habits-server
 
-Server for sharing habits with friends in [Loop Habit Tracker](https://github.com/oliverlorenz/uhabits) (uhabits).
+Server for sharing habits with friends in [Improvemess Habits](https://github.com/improvemess/habits).
 
 The owner shares single habits; only the owner checks them off, friends can only read them. The server is small and runs as one instance with SQLite for a private circle. It has no accounts and no e-mail addresses.
 
 - **End-to-end encrypted:** the share key travels only in the fragment of the invite link. The server stores ciphertext plus the ids, dates and timestamps it needs to sync and clean up.
 - **Tokens instead of accounts:** an owner identity (`ownerId` + `ownerSecret`) gets one device token per device, and each friend gets a read-only reader token from a one-time invite. The server stores every secret and token as a hash only.
-- **Several servers:** anyone can run a server, and friends may be on different ones. The app checks a server via `GET /.well-known/uhabits-server`.
+- **Several servers:** anyone can run a server, and friends may be on different ones. The app checks a server via `GET /.well-known/improvemess-habits-server` (older app versions use the deprecated alias `/.well-known/uhabits-server`, which is still answered).
 - **Cleans up after itself:** a daily job applies configurable retention periods (see below).
 
 The API is documented with OpenAPI 3.1: interactive at `/docs`, raw at `/openapi.json`.
@@ -19,17 +19,17 @@ The API is documented with OpenAPI 3.1: interactive at `/docs`, raw at `/openapi
 4. The friend's app redeems the invite (`POST /api/v1/invites/{code}/redeem`) and receives a reader token.
 5. It reads incrementally with `GET /api/v1/shares/{shareId}?since=<revision>`.
 
-Opened in a browser, `/invite/<code>` shows a landing page with no share content. The page offers an "open in app" link on the custom scheme `uhabits://invite?server=…&code=…&k=…&v=1`.
+Opened in a browser, `/invite/<code>` shows a landing page with no share content. The page offers an "open in app" link on the custom scheme `uhabits://invite?server=…&code=…&k=…&v=1`. That is still the scheme of app versions before the rename; it switches to `improvemess-habits://` once the app supports it (improvemess/habits-share-server#6).
 
 ## Self-hosting
 
-The image is published as `ghcr.io/oliverlorenz/uhabits-server` (tags: `latest`, `X.Y.Z`, `X.Y`).
+The image is published as `ghcr.io/improvemess/habits-server` (tags: `latest`, `X.Y.Z`, `X.Y`).
 
 ```yaml
 # docker-compose.yml
 services:
-  uhabits-server:
-    image: ghcr.io/oliverlorenz/uhabits-server:latest
+  habits-server:
+    image: ghcr.io/improvemess/habits-server:latest
     restart: unless-stopped
     ports:
       - "3000:3000"
@@ -42,7 +42,7 @@ services:
 
 Put it behind a reverse proxy that terminates **HTTPS**, because the app only talks to `https` servers. With one proxy in front, set `TRUST_PROXY=1` so that rate limits see the real client IP and invite links use `https`. Back up the `/data` volume: it holds the SQLite database.
 
-To serve the server below a path (e.g. `https://example.com/habits`), set `BASE_PATH=/habits`. Every route then moves below that path, including `/.well-known/uhabits-server`, `/docs` and `/invite/…`. In the app, enter the full base URL `https://example.com/habits`.
+To serve the server below a path (e.g. `https://example.com/habits`), set `BASE_PATH=/habits`. Every route then moves below that path, including `/.well-known/improvemess-habits-server`, `/docs` and `/invite/…`. In the app, enter the full base URL `https://example.com/habits`.
 
 ## Configuration
 
@@ -54,8 +54,8 @@ All settings are environment variables; see [.env.example](.env.example).
 | `BASE_PATH` | *(empty)* | Mount everything under a sub-path, e.g. `/habits` |
 | `PUBLIC_URL` | *(empty)* | Public base URL for invite links; empty = taken from the request |
 | `TRUST_PROXY` | `false` | Express `trust proxy` (`true`, `false`, hop count or subnet list) |
-| `DATABASE_PATH` | `./data/uhabits.db` (`/data/uhabits.db` in Docker) | SQLite file |
-| `APP_DOWNLOAD_URL` | GitHub releases of uhabits | Link shown on the invite landing page |
+| `DATABASE_PATH` | `./data/habits.db` (`/data/habits.db` in Docker) | SQLite file. A `uhabits.db` from before the rename in the same directory is renamed to `habits.db` on start. |
+| `APP_DOWNLOAD_URL` | GitHub releases of Improvemess Habits | Link shown on the invite landing page |
 | `RATE_LIMIT_API` | `600` | Requests per 15 minutes and IP for `/api` |
 | `RATE_LIMIT_SECRETS` | `20` | **Failed** attempts per 15 minutes and IP on endpoints that check secrets |
 | `CLEANUP_INTERVAL_HOURS` | `24` | How often the cleanup job runs (also once at start) |

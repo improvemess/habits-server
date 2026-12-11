@@ -3,7 +3,12 @@ import { Router, type Request, type Response } from 'express';
 import { mergePaths, operation } from '../openapi/operation.js';
 import { type InviteState, type ShareService } from '../services/share-service.js';
 
-/** Custom scheme the app registers for invites from servers without an App Link. */
+/**
+ * Custom scheme the app registers for invites from servers without an App Link.
+ * Still the scheme of app versions before the rename to Improvemess Habits;
+ * switches to `improvemess-habits` once the app registers it and that release
+ * is rolled out (improvemess/habits-share-server#6).
+ */
 const APP_SCHEME = 'uhabits';
 
 const CODE_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
@@ -40,24 +45,24 @@ const TEXT: Record<Lang, Record<InviteState | 'title' | 'open' | 'getApp' | 'noK
   de: {
     title: 'Einladung zu einem Habit',
     valid:
-      'Jemand möchte ein Habit mit dir teilen. Öffne die Einladung in Loop Habit Tracker, um es anzusehen.',
+      'Jemand möchte ein Habit mit dir teilen. Öffne die Einladung in Improvemess Habits, um es anzusehen.',
     redeemed: 'Diese Einladung wurde bereits eingelöst. Bitte um eine neue Einladung.',
     expired: 'Diese Einladung ist abgelaufen. Bitte um eine neue Einladung.',
     ended: 'Dieses Habit wird nicht mehr geteilt.',
     unknown: 'Diese Einladung gibt es nicht.',
-    open: 'In Loop öffnen',
+    open: 'In Improvemess Habits öffnen',
     getApp: 'Du hast die App noch nicht? Hier gibt es sie:',
     noKey: 'Der Link ist unvollständig: Der Schlüssel fehlt. Kopiere den ganzen Link.',
   },
   en: {
     title: 'Invitation to a habit',
     valid:
-      'Someone wants to share a habit with you. Open the invite in Loop Habit Tracker to see it.',
+      'Someone wants to share a habit with you. Open the invite in Improvemess Habits to see it.',
     redeemed: 'This invite has already been redeemed. Ask for a new one.',
     expired: 'This invite has expired. Ask for a new one.',
     ended: 'This habit is no longer shared.',
     unknown: 'This invite does not exist.',
-    open: 'Open in Loop',
+    open: 'Open in Improvemess Habits',
     getApp: "Don't have the app yet? Get it here:",
     noKey: 'The link is incomplete: the key is missing. Copy the whole link.',
   },
