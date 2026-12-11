@@ -48,6 +48,7 @@ describe('invites', () => {
     expect(res.body.readerToken).toMatch(/^rt_/);
     const again = await request(app).post(`/api/v1/invites/${code}/redeem`).send({}).expect(410);
     expect(again.body.error).toMatch(/already been redeemed/);
+    expect(again.body.code).toBe('invite_already_redeemed');
   });
 
   it('works without a display name and without body', async () => {
@@ -70,6 +71,7 @@ describe('invites', () => {
     advance(7 * DAY);
     const res = await request(app).post(`/api/v1/invites/${code}/redeem`).send({}).expect(410);
     expect(res.body.error).toBe('Invite has expired');
+    expect(res.body.code).toBe('invite_expired');
   });
 
   it('cannot be redeemed after the share ended', async () => {
@@ -81,7 +83,8 @@ describe('invites', () => {
       .delete(`/api/v1/shares/${shareId}`)
       .set('Authorization', bearer(owner.deviceToken))
       .expect(204);
-    await request(app).post(`/api/v1/invites/${code}/redeem`).send({}).expect(404);
+    const res = await request(app).post(`/api/v1/invites/${code}/redeem`).send({}).expect(404);
+    expect(res.body.code).toBe('invite_not_found');
   });
 
   it('returns 404 for unknown codes and rate limits them', async () => {

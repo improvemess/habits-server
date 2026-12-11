@@ -229,12 +229,14 @@ export class ShareService {
   public redeem(code: string, displayName: string | undefined): Redemption {
     return transaction(this.db, () => {
       const invite = this.findInvite(code);
-      if (invite === undefined) throw notFound('Invite not found');
+      if (invite === undefined) throw notFound('Invite not found', 'invite_not_found');
       const share = this.findShare(invite.share_id);
-      if (share === undefined || share.ended_at !== null) throw gone('Share has ended');
-      if (invite.redeemed_at !== null) throw gone('Invite has already been redeemed');
+      if (share === undefined || share.ended_at !== null)
+        throw gone('Share has ended', 'share_ended');
+      if (invite.redeemed_at !== null)
+        throw gone('Invite has already been redeemed', 'invite_already_redeemed');
       const now = this.clock();
-      if (invite.expires_at <= now) throw gone('Invite has expired');
+      if (invite.expires_at <= now) throw gone('Invite has expired', 'invite_expired');
 
       this.db
         .prepare('UPDATE invites SET redeemed_at = ? WHERE code_hash = ?')

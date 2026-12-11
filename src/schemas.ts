@@ -43,7 +43,15 @@ const ENTRY_MAX = 1024;
 export const ENTRIES_PER_BATCH = 500;
 
 export const errorSchema = z
-  .object({ error: z.string() })
+  .object({
+    error: z.string(),
+    code: z
+      .string()
+      .optional()
+      .describe(
+        'Machine-readable error code, present where clients need to tell causes apart (e.g. `invite_expired`).',
+      ),
+  })
   .meta({ examples: [{ error: 'Share not found' }] });
 
 // --- system ---
