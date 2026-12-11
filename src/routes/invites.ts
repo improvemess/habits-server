@@ -14,8 +14,11 @@ export const openApiPaths = mergePaths(
     summary: 'Redeem an invite',
     description: [
       'Exchanges an invite code for a read-only **reader token** for its share. Every invite',
-      'can be redeemed once. The reader token can only read this one share; every write with',
-      'it is rejected with 403. Failed attempts are rate limited.',
+      'can be redeemed exactly once and expires after `INVITE_TTL_DAYS` (7 by default). The reader',
+      'token can only read this one share; every write with it is rejected with 403. Failed',
+      'attempts are rate limited. Failures carry a machine-readable `code` next to `error`:',
+      '`invite_not_found` (404; also returned after the share ended, because its invites are',
+      'deleted), `invite_already_redeemed` (410), `invite_expired` (410) and `share_ended` (410).',
     ].join(' '),
     auth: 'none',
     pathParams: { code: 'Invite code from the invite link' },
@@ -23,8 +26,8 @@ export const openApiPaths = mergePaths(
     responses: { 201: { description: 'Invite redeemed', schema: redeemedSchema } },
     errors: {
       400: 'Invalid request body',
-      404: 'Invite not found',
-      410: 'Invite expired or already redeemed, or the share has ended',
+      404: 'Invite not found (`invite_not_found`)',
+      410: 'Invite already redeemed (`invite_already_redeemed`), expired (`invite_expired`) or the share has ended (`share_ended`)',
     },
   }),
   operation({

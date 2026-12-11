@@ -1,4 +1,5 @@
 import { type NextFunction, type Request, type Response } from 'express';
+import { HttpError } from '../errors.js';
 
 interface StatusError {
   status?: unknown;
@@ -22,5 +23,6 @@ export function errorHandler(
     return;
   }
   const message = err instanceof Error ? err.message : 'Request failed';
-  res.status(status).json({ error: message });
+  const code = err instanceof HttpError ? err.code : undefined;
+  res.status(status).json(code === undefined ? { error: message } : { error: message, code });
 }
