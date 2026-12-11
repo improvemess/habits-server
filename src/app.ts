@@ -10,6 +10,7 @@ import { normalizeServerUrl } from './server-url.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { apiRateLimit, countedRateLimit, secretRateLimit } from './middleware/rate-limit.js';
 import { buildOpenApiSpec } from './openapi.js';
+import { createFriendPageRouter } from './routes/friend-page.js';
 import { createFriendsRouter } from './routes/friends.js';
 import { createGrantsRouter } from './routes/grants.js';
 import { createIdentitiesRouter } from './routes/identities.js';
@@ -79,6 +80,10 @@ export function createRouters(
   return [
     { prefix: '', router: createSystemRouter(spec, config.basePath) },
     { prefix: '', router: createInvitePageRouter(services.shares, config.appDownloadUrl) },
+    {
+      prefix: '',
+      router: createFriendPageRouter(services.friends, config.appDownloadUrl, secretLimit),
+    },
     { prefix: '/api/v1', router: createOwnersRouter(services.auth, services.owners, secretLimit) },
     {
       prefix: '/api/v1',

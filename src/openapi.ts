@@ -1,5 +1,6 @@
 import type { OpenAPIV3_1 } from 'openapi-types';
 import { mergePaths, toJsonSchema } from './openapi/operation.js';
+import { openApiPaths as friendPagePaths } from './routes/friend-page.js';
 import { openApiPaths as friendsPaths } from './routes/friends.js';
 import { openApiPaths as grantsPaths } from './routes/grants.js';
 import { openApiPaths as identitiesPaths } from './routes/identities.js';
@@ -121,6 +122,7 @@ export function buildOpenApiSpec(basePath: string): OpenAPIV3_1.Document {
       invitePagePaths,
       identitiesPaths,
       friendsPaths,
+      friendPagePaths,
       grantsPaths,
     ),
   };
