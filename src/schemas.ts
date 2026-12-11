@@ -492,3 +492,249 @@ export const bindOwnerSchema = z
 export const ownerBindingSchema = z
   .object({ ownerId: uuidV4 })
   .meta({ examples: [{ ownerId: EXAMPLE_OWNER_ID }] });
+
+// --- friend codes, requests and friendships (docs/link-less-sharing.md 5, 9.3) ---
+
+const EXAMPLE_CODE = 'Zq3v1mT0cX8yWb2nA5rK4g';
+const EXAMPLE_CODE_ID = '5b0c3c1e-8a5f-4d7e-9a3b-2f1c6d7e8f90';
+const EXAMPLE_REQUEST_ID = '7d1e2f3a-4b5c-4d6e-8f70-819293a4b5c6';
+const EXAMPLE_FRIENDSHIP_ID = 'e3a1b2c4-d5e6-4f70-8192-a3b4c5d6e7f8';
+const EXAMPLE_FRIEND_FINGERPRINT = '158585780951736173157190013803370198175944679863226805195473';
+
+const peerIdentitySchema = z.object({
+  identityId: uuidV4,
+  x25519PublicKey: publicKey('X25519'),
+  ed25519PublicKey: publicKey('Ed25519'),
+  fingerprint: fingerprintSchema,
+  displayName: z.string().nullable().meta({
+    description: 'Label the person chose for itself (not verified). Never trust it as an identity.',
+  }),
+});
+
+const EXAMPLE_PEER = {
+  identityId: EXAMPLE_IDENTITY_ID,
+  x25519PublicKey: EXAMPLE_X25519,
+  ed25519PublicKey: EXAMPLE_ED25519,
+  fingerprint: EXAMPLE_FRIEND_FINGERPRINT,
+  displayName: 'Alice',
+};
+
+export const createFriendCodeSchema = z
+  .object({
+    displayName: label.optional().meta({
+      description: 'Label the requester sees for the issuer (at most 40 characters)',
+    }),
+    ttlHours: z.number().int().min(1).max(168).optional().meta({
+      description:
+        'Lifetime of the code in hours, up to 168. Default: `FRIEND_CODE_TTL_HOURS` (24).',
+    }),
+  })
+  .meta({ examples: [{ displayName: 'Alice', ttlHours: 24 }] });
+
+export const friendCodeCreatedSchema = z
+  .object({
+    codeId: uuidV4.meta({ description: 'Id to list and delete the code; not the code itself' }),
+    code: z.string().meta({ description: 'Single-use friend code (128 random bits). Shown once.' }),
+    url: z.url().meta({
+      description:
+        'Friends link of form A without fragment. The app appends `#fp=<fingerprint>&v=1`.',
+    }),
+    fingerprint: fingerprintSchema.meta({ description: 'Fingerprint of the issuing identity' }),
+    expiresAt: timestamp,
+  })
+  .meta({
+    examples: [
+      {
+        codeId: EXAMPLE_CODE_ID,
+        code: EXAMPLE_CODE,
+        url: `https://habits.example.com/habits/friend/${EXAMPLE_CODE}`,
+        fingerprint: EXAMPLE_FRIEND_FINGERPRINT,
+        expiresAt: '2026-12-02T10:00:00.000Z',
+      },
+    ],
+  });
+
+export const friendCodesSchema = z
+  .object({
+    codes: z.array(
+      z.object({
+        codeId: uuidV4,
+        displayName: z.string().nullable(),
+        createdAt: timestamp,
+        expiresAt: timestamp,
+      }),
+    ),
+  })
+  .meta({
+    examples: [
+      {
+        codes: [
+          {
+            codeId: EXAMPLE_CODE_ID,
+            displayName: 'Alice',
+            createdAt: '2026-12-01T10:00:00.000Z',
+            expiresAt: '2026-12-02T10:00:00.000Z',
+          },
+        ],
+      },
+    ],
+  });
+
+export const resolvedFriendCodeSchema = z
+  .object({ issuer: peerIdentitySchema, expiresAt: timestamp })
+  .meta({ examples: [{ issuer: EXAMPLE_PEER, expiresAt: '2026-12-02T10:00:00.000Z' }] });
+
+export const createFriendRequestSchema = z
+  .object({
+    displayName: label.optional().meta({
+      description: 'Label the issuer sees for the requester (at most 40 characters)',
+    }),
+  })
+  .meta({ examples: [{ displayName: 'Bob' }] });
+
+const requestStateSchema = z.enum(['pending', 'accepted', 'declined', 'cancelled', 'expired']);
+
+export const friendRequestCreatedSchema = z
+  .object({
+    requestId: uuidV4,
+    state: z.literal('pending'),
+    issuer: peerIdentitySchema,
+    expiresAt: timestamp,
+  })
+  .meta({
+    examples: [
+      {
+        requestId: EXAMPLE_REQUEST_ID,
+        state: 'pending',
+        issuer: EXAMPLE_PEER,
+        expiresAt: '2026-12-08T10:00:00.000Z',
+      },
+    ],
+  });
+
+export const friendRequestsQuerySchema = z.object({
+  direction: z.enum(['incoming', 'outgoing']).optional().meta({
+    description:
+      '`incoming`: requests to codes of the own person (peer = requester). `outgoing`: requests the own person sent (peer = issuer). Omit for both.',
+  }),
+});
+
+export const friendRequestsSchema = z
+  .object({
+    requests: z.array(
+      z.object({
+        requestId: uuidV4,
+        direction: z.enum(['incoming', 'outgoing']),
+        state: requestStateSchema,
+        peer: peerIdentitySchema,
+        createdAt: timestamp,
+        expiresAt: timestamp,
+      }),
+    ),
+  })
+  .meta({
+    examples: [
+      {
+        requests: [
+          {
+            requestId: EXAMPLE_REQUEST_ID,
+            direction: 'incoming',
+            state: 'pending',
+            peer: { ...EXAMPLE_PEER, displayName: 'Bob' },
+            createdAt: '2026-12-01T10:00:00.000Z',
+            expiresAt: '2026-12-08T10:00:00.000Z',
+          },
+        ],
+      },
+    ],
+  });
+
+export const friendRequestAcceptedSchema = z
+  .object({ friendshipId: uuidV4, peer: peerIdentitySchema })
+  .meta({ examples: [{ friendshipId: EXAMPLE_FRIENDSHIP_ID, peer: EXAMPLE_PEER }] });
+
+const friendshipStateSchema = z.enum(['active', 'ended']);
+const endedReasonSchema = z.enum(['removed', 'identity_expired']).nullable();
+
+export const friendshipsSchema = z
+  .object({
+    friendships: z.array(
+      z.object({
+        friendshipId: uuidV4,
+        state: friendshipStateSchema,
+        endedReason: endedReasonSchema,
+        peer: z.object({
+          personId: uuidV4,
+          displayName: z.string().nullable(),
+          fingerprint: fingerprintSchema.meta({ description: 'Fingerprint of the root identity' }),
+        }),
+        createdAt: timestamp,
+        endedAt: timestamp.nullable(),
+      }),
+    ),
+  })
+  .meta({
+    examples: [
+      {
+        friendships: [
+          {
+            friendshipId: EXAMPLE_FRIENDSHIP_ID,
+            state: 'active',
+            endedReason: null,
+            peer: {
+              personId: EXAMPLE_IDENTITY_ID,
+              displayName: 'Alice',
+              fingerprint: EXAMPLE_FRIEND_FINGERPRINT,
+            },
+            createdAt: '2026-12-01T10:00:00.000Z',
+            endedAt: null,
+          },
+        ],
+      },
+    ],
+  });
+
+export const friendshipSchema = z
+  .object({
+    friendshipId: uuidV4,
+    state: z.literal('active'),
+    peer: z.object({
+      personId: uuidV4,
+      displayName: z.string().nullable(),
+      devices: z.array(
+        z.object({
+          identityId: uuidV4,
+          x25519PublicKey: publicKey('X25519'),
+          ed25519PublicKey: publicKey('Ed25519'),
+          fingerprint: fingerprintSchema,
+          endorsement: z.object({ endorserIdentityId: uuidV4, signature }).nullable().meta({
+            description:
+              'How the device was endorsed (spec 3.6); `null` for the root. Clients verify the chain from the pinned root; the server only relays it.',
+          }),
+          state: z.enum(['active', 'expired']),
+        }),
+      ),
+    }),
+  })
+  .meta({
+    examples: [
+      {
+        friendshipId: EXAMPLE_FRIENDSHIP_ID,
+        state: 'active',
+        peer: {
+          personId: EXAMPLE_IDENTITY_ID,
+          displayName: 'Alice',
+          devices: [
+            {
+              identityId: EXAMPLE_IDENTITY_ID,
+              x25519PublicKey: EXAMPLE_X25519,
+              ed25519PublicKey: EXAMPLE_ED25519,
+              fingerprint: EXAMPLE_FRIEND_FINGERPRINT,
+              endorsement: null,
+              state: 'active',
+            },
+          ],
+        },
+      },
+    ],
+  });

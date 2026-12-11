@@ -9,6 +9,9 @@ const OWNER_GRACE_MS = 24 * 60 * 60 * 1000;
 /** How long an expired session still answers `session_expired` before it is forgotten. */
 const SESSION_GRACE_MS = 24 * 60 * 60 * 1000;
 
+/** How long an expired or used friend code still answers with its state before it is forgotten. */
+const CODE_GRACE_MS = 24 * 60 * 60 * 1000;
+
 export interface CleanupResult {
   tombstonesDeleted: number;
   sharesEnded: number;
@@ -17,6 +20,9 @@ export interface CleanupResult {
   devicesDeleted: number;
   challengesDeleted: number;
   sessionsDeleted: number;
+  friendCodesDeleted: number;
+  friendRequestsDeleted: number;
+  friendshipsDeleted: number;
   ownersDeleted: number;
 }
 
@@ -32,6 +38,10 @@ export interface CleanupResult {
  * - owners with neither devices nor shares: deleted
  * - login challenges past their expiry: deleted; identity sessions a day after their expiry
  *   (until then an expired session answers `session_expired`)
+ * - friend codes: deleted a day after their expiry (until then they answer `friend_code_used`
+ *   or `friend_code_expired`)
+ * - friend requests: decided or expired ones are deleted after `tombstone`
+ * - ended friendships: deleted after `tombstone`
  */
 export function runCleanup(
   db: Database,
@@ -62,6 +72,18 @@ export function runCleanup(
     const sessions = db
       .prepare('DELETE FROM sessions WHERE expires_at <= ?')
       .run(now - SESSION_GRACE_MS);
+    const friendCodes = db
+      .prepare('DELETE FROM friend_codes WHERE expires_at <= ?')
+      .run(now - CODE_GRACE_MS);
+    const friendRequests = db
+      .prepare(
+        `DELETE FROM friend_requests
+         WHERE (state = 'pending' AND expires_at <= ?) OR (state <> 'pending' AND decided_at <= ?)`,
+      )
+      .run(now - retention.tombstone, now - retention.tombstone);
+    const friendships = db
+      .prepare("DELETE FROM friendships WHERE state = 'ended' AND ended_at <= ?")
+      .run(now - retention.tombstone);
     const owners = db
       .prepare(
         `DELETE FROM owners
@@ -79,6 +101,9 @@ export function runCleanup(
       devicesDeleted: Number(devices.changes),
       challengesDeleted: Number(challenges.changes),
       sessionsDeleted: Number(sessions.changes),
+      friendCodesDeleted: Number(friendCodes.changes),
+      friendRequestsDeleted: Number(friendRequests.changes),
+      friendshipsDeleted: Number(friendships.changes),
       ownersDeleted: Number(owners.changes),
     };
   });

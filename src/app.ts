@@ -10,6 +10,7 @@ import { normalizeServerUrl } from './server-url.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { apiRateLimit, countedRateLimit, secretRateLimit } from './middleware/rate-limit.js';
 import { buildOpenApiSpec } from './openapi.js';
+import { createFriendsRouter } from './routes/friends.js';
 import { createIdentitiesRouter } from './routes/identities.js';
 import { createInvitePageRouter } from './routes/invite-page.js';
 import { createInvitesRouter } from './routes/invites.js';
@@ -18,6 +19,7 @@ import { type ServerUrl } from './routes/server-url.js';
 import { createSharesRouter, type InviteUrl } from './routes/shares.js';
 import { createSystemRouter } from './routes/system.js';
 import { type TokenAuthenticator, createAuthenticator } from './services/auth.js';
+import { FriendService } from './services/friend-service.js';
 import { IdentityService } from './services/identity-service.js';
 import { OwnerService } from './services/owner-service.js';
 import { ShareService } from './services/share-service.js';
@@ -26,6 +28,7 @@ export interface Services {
   owners: OwnerService;
   shares: ShareService;
   identities: IdentityService;
+  friends: FriendService;
   /** Resolves any bearer token (device, reader, identity session). */
   auth: TokenAuthenticator;
 }
@@ -37,14 +40,18 @@ export function createServices(db: Database, config: Config, clock: Clock = syst
     owners,
     shares: new ShareService(db, clock, config.retention),
     identities,
+    friends: new FriendService(db, clock, config.retention, config.friends, identities),
     auth: createAuthenticator(owners, identities),
   };
 }
 
-/** Request line for the access log, with invite codes redacted. */
-morgan.token('safe-url', (req: Request) =>
-  req.originalUrl.replace(/\/(invites?)\/[^/?#]+/g, '/$1/:code'),
-);
+/** Replaces invite and friend codes in a request path, so they never reach the access log. */
+export function redactCodes(url: string): string {
+  return url.replace(/\/(invites?|friend-codes|friend)\/[^/?#]+/g, '/$1/:code');
+}
+
+/** Request line for the access log, with invite and friend codes redacted. */
+morgan.token('safe-url', (req: Request) => redactCodes(req.originalUrl));
 const LOG_FORMAT =
   ':remote-addr - [:date[clf]] ":method :safe-url HTTP/:http-version" :status :res[content-length] ":user-agent"';
 
@@ -56,6 +63,7 @@ export function createRouters(
   const secretLimit = secretRateLimit(config.rateLimit.secrets);
   const spec = buildOpenApiSpec(config.basePath);
   const countedLimit = countedRateLimit(config.rateLimit.identities);
+  const requestLimit = countedRateLimit(config.rateLimit.friendRequests);
   const baseUrl = (req: Parameters<InviteUrl>[0]): string =>
     config.publicUrl !== ''
       ? config.publicUrl
@@ -83,6 +91,16 @@ export function createRouters(
         serverUrl,
         countedLimit,
         secretLimit,
+      ),
+    },
+    {
+      prefix: '/api/v1',
+      router: createFriendsRouter(
+        services.auth,
+        services.friends,
+        serverUrl,
+        secretLimit,
+        requestLimit,
       ),
     },
   ];

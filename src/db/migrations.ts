@@ -115,4 +115,54 @@ export const migrations: readonly string[] = [
   CREATE INDEX sessions_identity ON sessions(identity_id);
   CREATE INDEX sessions_expires ON sessions(expires_at);
   `,
+  // Friend codes, requests and friendships (docs/link-less-sharing.md 5 and 9.6).
+  // Persons are identified by the id of their root identity.
+  `
+  CREATE TABLE friend_codes (
+    id           TEXT PRIMARY KEY,
+    code_hash    TEXT NOT NULL UNIQUE,
+    identity_id  TEXT NOT NULL REFERENCES identities(id) ON DELETE CASCADE,
+    display_name TEXT,
+    created_at   INTEGER NOT NULL,
+    expires_at   INTEGER NOT NULL,
+    used_at      INTEGER
+  );
+  CREATE INDEX friend_codes_identity ON friend_codes(identity_id);
+  CREATE INDEX friend_codes_expires ON friend_codes(expires_at);
+
+  CREATE TABLE friend_requests (
+    id                      TEXT PRIMARY KEY,
+    -- the identity that created the code, and its person
+    issuer_identity_id      TEXT NOT NULL REFERENCES identities(id) ON DELETE CASCADE,
+    issuer_person_id        TEXT NOT NULL,
+    issuer_display_name     TEXT,
+    requester_identity_id   TEXT NOT NULL REFERENCES identities(id) ON DELETE CASCADE,
+    requester_person_id     TEXT NOT NULL,
+    requester_display_name  TEXT,
+    -- pending, accepted, declined or cancelled; a pending request past expires_at is expired
+    state                   TEXT NOT NULL,
+    created_at              INTEGER NOT NULL,
+    expires_at              INTEGER NOT NULL,
+    decided_at              INTEGER
+  );
+  CREATE INDEX friend_requests_issuer ON friend_requests(issuer_person_id, state);
+  CREATE INDEX friend_requests_requester ON friend_requests(requester_person_id);
+
+  CREATE TABLE friendships (
+    id         TEXT PRIMARY KEY,
+    -- person_a issued the friend code, person_b sent the request
+    person_a   TEXT NOT NULL,
+    person_b   TEXT NOT NULL,
+    -- the names the persons chose for themselves in the code and the request
+    name_a     TEXT,
+    name_b     TEXT,
+    state      TEXT NOT NULL,
+    -- removed or identity_expired, set when the friendship ended
+    ended_reason TEXT,
+    created_at INTEGER NOT NULL,
+    ended_at   INTEGER
+  );
+  CREATE INDEX friendships_a ON friendships(person_a);
+  CREATE INDEX friendships_b ON friendships(person_b);
+  `,
 ];
