@@ -1,0 +1,1081 @@
+# Link-less sharing with sealed key grants
+
+Status: **specification, nothing implemented yet.** Issue:
+[habits-server#25](https://github.com/improvemess/habits-server/issues/25), friends link:
+[#30](https://github.com/improvemess/habits-server/issues/30). Implementation issues that build
+against this document: [#26](https://github.com/improvemess/habits-server/issues/26) (identities),
+[#27](https://github.com/improvemess/habits-server/issues/27) (friendships),
+[#28](https://github.com/improvemess/habits-server/issues/28) (grants and inbox),
+[#29](https://github.com/improvemess/habits-server/issues/29) (revocation and rotation),
+[#31](https://github.com/improvemess/habits-server/issues/31) (expiry), plus the epic
+[habits#36](https://github.com/improvemess/habits/issues/36), the library issues
+[lib-habits-share#20 to #24](https://github.com/improvemess/lib-habits-share/issues) and the MCP
+side, [mcp-as-friend.md](https://github.com/improvemess/habits-mcp-server/blob/main/docs/mcp-as-friend.md).
+
+It supersedes the spike [key-mailbox.md](design/key-mailbox.md) (a mailbox hosted by the friend);
+this design puts the inbox on habits-server instead, which works for every kind of friend.
+
+## 1. Goals and non-negotiables
+
+Today a share key travels only in the fragment of an **invite link**, one link per habit. This
+document adds a second way: the sharer picks a **friend** and the app uploads the share key
+**sealed to the friend's public key** (a *grant*). The friend's device fetches it from its inbox.
+
+- **End-to-end encryption stays intact.** habits-server never sees a share key, a private key or any
+  plaintext. A grant is ciphertext that only the recipient device can open.
+- **habits-server stays blind.** Everything it stores is public keys, ciphertext, opaque ids and
+  timestamps. Section 12 lists exactly which metadata it learns.
+- **The invite link stays fully supported.** Nothing in the invite flow changes (section 14).
+- **Read-only.** A grant gives read access only. A friend gets one reader token per share and
+  device, exactly like an invite redemption does today.
+
+### Terms
+
+| Term | Meaning |
+| --- | --- |
+| Identity | One device key pair set: an X25519 key (key agreement) and an Ed25519 key (signatures), registered together on one habits-server. The private keys never leave the device. |
+| Person | A user as seen by friends: a root identity plus the devices it endorsed (section 4.4). Friendships are between persons. |
+| Friend code | A single-use, expiring code that lets one identity ask a person for friendship. Contains no key material. |
+| Friends link | A link or QR code that carries a friend code, the server and the issuer's fingerprint (section 8). |
+| Grant | The share key of one share and key revision, sealed to one recipient device identity. |
+| Inbox | The grants waiting for one identity. |
+| Key revision | A positive integer that counts the share keys of a share (1, 2, ...). Bumped on rotation. |
+| Fingerprint | The human-comparable digest of an identity's two public keys (section 3.2). |
+
+## 2. Overview
+
+```text
+ Alice (sharer)                    habits-server                      Bob (recipient)
+ ------------------------------------------------------------------------------------
+ register identity ---------------> stores public keys <-------------- register identity
+ create friend code --------------> stores code (hashed)
+ friends link (code, fp) ---- chat / QR / app link -------------------> opens link
+                                                  <---- resolve code -- compares fp with link
+                                                  <---- friend request - (pins Alice's keys)
+ confirms request (compares Bob's fp)
+ pins Bob's keys ----------------> friendship active
+ share habit with Bob:
+   seal share key to each of Bob's devices, sign the grant
+   POST grants --------------------> stores ciphertext (inbox of Bob's devices)
+                                                  <---- GET inbox ------ later, any time
+                                                        verify signature, unseal
+                                                  <---- redeem --------- gets reader token
+                                                  <---- read share ----- decrypts with share key
+```
+
+The server is a relay and a bulletin board for public keys. Trust in a friend's key comes from the
+two humans comparing fingerprints and from pinning (TOFU), never from the server.
+
+## 3. Cryptography
+
+All primitives are available in Node's `crypto` and in Android's platform and Tink/BouncyCastle
+without a new dependency: X25519 (RFC 7748), Ed25519 (RFC 8032), HKDF-SHA256 (RFC 5869),
+AES-256-GCM, SHA-256.
+
+### 3.1 Encodings and naming
+
+- Public keys are the **raw 32-byte** values (X25519: RFC 7748 u-coordinate; Ed25519: RFC 8032
+  public key), encoded as base64url without padding (43 characters) wherever they appear in JSON.
+- Signatures are the raw 64-byte Ed25519 signature, base64url without padding (86 characters).
+- Every context string starts with `improvemess-habits-share:v1`, the prefix that
+  `ShareContextService` in lib-habits-share already uses for `meta` and `entry` AAD
+  (`improvemess-habits-share:v1:meta:{shareId}`, `improvemess-habits-share:v1:entry:{shareId}:{date}`).
+  The new contexts only add new labels after the prefix: `fingerprint`, `register`, `auth`,
+  `endorse`, `grant`, `grant-sig`. The legacy pre-rename prefix is **not** used for anything new.
+- A new `ShareContextService.grantAad(shareId, keyRevision, recipientFingerprint)` returns the grant
+  AAD; the other labels are built by the identity helpers in the new `friend-grant` domain
+  (lib-habits-share#20 and #21).
+- `{serverBaseUrl}` in signed messages is the habits-server base URL **including its base path,
+  without trailing slash**, scheme and host in lowercase, default ports omitted, for example
+  `https://habits.example.com/habits`. The server uses `PUBLIC_URL` when it is set. Operators who
+  enable friends **must set `PUBLIC_URL`** (or a reverse proxy that passes the right host and
+  `TRUST_PROXY`), otherwise the server cannot verify signatures bound to its own URL.
+
+### 3.2 Fingerprint (safety number)
+
+For an identity with raw public keys `X` (X25519) and `E` (Ed25519):
+
+```text
+enc    = UTF8("improvemess-habits-share:v1:fingerprint") || 0x00 || X || E
+digest = SHA-256(enc || 0x00) || SHA-256(enc || 0x01)            (64 bytes)
+group_i = decimal( uint40_bigendian(digest[5i .. 5i+5)) mod 100000 ), zero-padded to 5 digits,
+          for i = 0 .. 11
+canonical = group_0 || group_1 || ... || group_11                 (60 digits, no separators)
+display   = the 12 groups separated by one space                  (6 groups per line, 2 lines)
+```
+
+- It covers **both** public keys in a fixed order, so swapping either key changes it.
+- 12 groups of 5 digits carry about 199 bits, far more than needed for second-preimage resistance;
+  it is long enough to resist grinding, short enough to read aloud or compare on two screens.
+  The reduction `mod 100000` of a 40-bit value has a bias below one part in ten million.
+- The canonical form (60 digits) is what goes into AADs, signed messages, the `fp` link parameter and
+  the API. Apps display the spaced form. Comparison ignores whitespace and dashes the user typed.
+- The two-block `digest` is used because one SHA-256 output has only 32 of the 60 bytes needed.
+- The same keys on different servers have the same fingerprint (the fingerprint is not server-bound).
+
+The fingerprint of a **person** is the fingerprint of its root identity. Test vectors:
+[link-less-sharing-vectors.json](link-less-sharing-vectors.json), `fingerprint.cases`.
+
+### 3.3 Grant (sealed share key)
+
+A grant seals the 32-byte share key to one recipient device's X25519 public key `R`:
+
+1. Generate a fresh ephemeral X25519 key pair `(e, E)` **per grant**.
+2. `shared = X25519(e, R)`. The recipient rejects a grant whose shared secret is all zeros
+   (RFC 7748 section 6.1).
+3. `wrapKey = HKDF-SHA256(ikm = shared, salt = E || R, info = UTF8("improvemess-habits-share:v1:grant:key"), L = 32)`.
+   `E || R` is 64 bytes (ephemeral public key, then recipient public key).
+4. `nonce` = 12 random bytes.
+5. `ciphertext || tag = AES-256-GCM(key = wrapKey, nonce, aad, plaintext = shareKey)`, 32 + 16 bytes.
+6. Wire format: `g1.` + base64url(`E` (32) || `nonce` (12) || `ciphertext` (32) || `tag` (16)), without
+   padding, 92 bytes, 126 characters in total. Parsers reject every other length and every other
+   prefix. It is the sibling of the `v1.` payloads (`v1.` + base64url(nonce || ciphertext || tag)).
+
+**AAD** (the grant is bound to one share, one key revision and one recipient device):
+
+```text
+improvemess-habits-share:v1:grant:{shareId}:{keyRevision}:{recipientFingerprint}
+```
+
+- `shareId` is the lowercase UUID, `keyRevision` the decimal integer, `recipientFingerprint` the
+  canonical 60-digit fingerprint of the **recipient device identity**.
+- **Deviation from the proposed AAD:** `{keyRevision}` is added. A rotated key (section 7.3) must not
+  be replaceable by an older grant of the same share, and the server must not be able to relabel a
+  grant with another revision. The plaintext stays the bare 32-byte key, so there is no framing to
+  parse before authentication.
+
+Opening: parse, derive the same `wrapKey` from the recipient's X25519 private key and `E`, and
+decrypt with the AAD built from the **inbox item's** `shareId` and `keyRevision` and the recipient's
+**own** fingerprint. Any failure (wrong device, wrong share, wrong revision, tampering) is the same
+error and discloses nothing.
+
+Forward secrecy is per grant (ephemeral sender key) but not against a later leak of the recipient's
+long-term X25519 key, which can open every grant that is still stored. Redeemed grants are deleted
+at once and unredeemed ones after 90 days; that is the mitigation.
+
+### 3.4 Sender signature on a grant
+
+A sealed box is anonymous: anybody, including a malicious server, can seal a key of their choice to a
+public key. So **every grant carries a detached Ed25519 signature of the sharer's device identity**,
+verified by the recipient against the pinned keys of the friend (section 5.5):
+
+```text
+message = "improvemess-habits-share:v1:grant-sig" LF {serverBaseUrl} LF {shareId} LF {keyRevision}
+          LF {senderFingerprint} LF {recipientFingerprint} LF {grant}
+```
+
+`LF` is a single `0x0A`, `{grant}` the complete `g1.` string, `{senderFingerprint}` the canonical
+fingerprint of the signing device. A recipient **must not** unseal or redeem a grant whose signature
+or sender it cannot verify. Without this, a server could inject a grant with a key it knows and then
+serve forged habits.
+
+### 3.5 Challenge signature (authentication of an identity)
+
+An identity proves possession of its Ed25519 key in two steps (API in section 9.1):
+
+1. The server issues a **challenge** `{ challengeId, nonce }`: `challengeId` a UUID v4, `nonce` 32
+   random bytes (base64url, 43 characters), valid for `CHALLENGE_TTL_SECONDS` (120), **single use**.
+2. The client signs and sends the signature. The exact message (UTF-8, `LF` = `0x0A`, no trailing
+   newline):
+
+   ```text
+   improvemess-habits-share:v1:auth LF {serverBaseUrl} LF {identityId} LF {challengeId} LF {nonce}
+   ```
+
+The server verifies with the identity's registered Ed25519 key, **deletes the challenge on the first
+verification attempt, successful or not**, and answers with a **session token** (`it_` prefix,
+256-bit random, stored as SHA-256 hash only, `SESSION_TTL_MINUTES`, default 15). The session token
+is used as a bearer token on identity endpoints, like a device token on owner endpoints.
+
+**Replay protection:** the nonce is random and server-chosen, the challenge is single use and short
+lived, and the message contains the server URL and the identity id, so a signature cannot be replayed
+against another server, another identity or a later challenge. A network observer learns a spent
+challenge and a signature, which are useless. A malicious server cannot use a signature obtained from a
+client on a different server, because the URL differs. A client signs only a challenge it just
+requested for the server it talks to.
+
+**Registration proof** (also an Ed25519 signature, over the new public keys; it proves the
+registrant holds the Ed25519 private key):
+
+```text
+improvemess-habits-share:v1:register LF {serverBaseUrl} LF {x25519PublicKey} LF {ed25519PublicKey}
+```
+
+Both keys are in base64url exactly as sent. The X25519 key is bound by the fingerprint, which friends
+compare, so a registered pair with somebody else's X25519 key would merely show a different
+fingerprint and could not open anything.
+
+### 3.6 Device endorsement (multi-device)
+
+A second device of the same person is accepted by friends only if an already known device **endorses**
+it: the endorser's Ed25519 key signs
+
+```text
+improvemess-habits-share:v1:endorse LF {serverBaseUrl} LF {endorserFingerprint} LF {endorsedFingerprint}
+```
+
+Friends verify the chain **on the client** from the pinned root keys. The server only relays
+endorsements and can neither forge nor drop one silently without friends noticing missing devices.
+
+### 3.7 Test vectors
+
+[link-less-sharing-vectors.json](link-less-sharing-vectors.json) contains fixed, **test-only** keys
+and nonces and the expected values for fingerprints, a grant seal (every intermediate value) and
+unseal, six negative grant cases, the sender signature, a challenge signature (including a replay on
+another server), a registration proof, an endorsement and the three friends link forms. It is
+generated by `scripts/generate-link-less-vectors.mjs` using only Node `crypto`. The test
+`src/link-less-sharing-vectors.test.ts` recomputes everything independently from the JSON in CI.
+Implementations in the app (Kotlin) and lib-habits-share **must pass these vectors** before release.
+
+Excerpt (all values test-only):
+
+```text
+fingerprint (sharer)  15858 57809 51736 17315 71900 13803 37019 81759 44679 86322 68051 95473
+grant AAD             improvemess-habits-share:v1:grant:9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5:2:084723888308934708575006657291598409693060654272711481412300
+grant                 g1.DBSR8PrafMc6wFK1hpLcdwGO514sEsKpFGLgnZ1NOGKxI7rUmyqiUkd8UceJXWhPrG47GQ-Vo1W3rzoh5rpF6iAEUtmQqppMYbQ36YNJAzk-rmajers6EEqVzrw
+```
+
+## 4. Identities
+
+### 4.1 Registration
+
+A client generates the two key pairs on the device (Android Keystore where possible; the private keys
+are never exported or sent), signs the registration proof (section 3.5) and registers. The server
+
+- checks both keys have 32 bytes, the proof verifies, and neither key pair is registered yet
+  (`identity_exists`);
+- assigns `identityId` (UUID v4) and computes the fingerprint (the client **must recompute it** and
+  ignore the server's value);
+- optionally binds the identity to an **owner** (section 4.3);
+- creates a new person with this identity as its root, unless an endorsement is given (section 4.4).
+
+One key pair may be registered on several servers (it then has the same fingerprint everywhere).
+A client that wants unlinkable identities uses a distinct pair per server; **the MCP server does
+this** (section 13). No handle, e-mail address or display name is required; an optional `name`
+(at most 40 characters) is a label the owner chooses for the device, shown only to the person's own
+devices.
+
+### 4.2 Authentication and sessions
+
+Identity endpoints accept `Authorization: Bearer it_...`. Every successful session creation and
+every identity request updates the identity's `lastUsedAt` (the input of the expiry in section 11).
+`authenticate(owners, ...kinds)` in `src/middleware/auth.ts` gains the kind `identity`. A reader or
+device token on an identity endpoint is `403` like today, an unknown token `401` without code, an
+expired session `401` with code `session_expired`.
+
+### 4.3 Binding to an owner
+
+Sharing needs both facts: *this device is Alice's identity* and *Alice owns this share*. The owner
+side authenticates with a device token (`dt_`, existing), the friend side with an identity session.
+They are joined by an **owner binding**:
+
+- `POST /api/v1/identities` accepts an optional `deviceToken`; if present, the identity is bound to
+  that device token's `ownerId` (sets the person's `ownerId`).
+- `PUT /api/v1/identities/self/owner` (session auth) binds an existing identity later, for a user who
+  only received shares so far and now starts to share. It needs the `deviceToken` in the body, so
+  both proofs are present in one request.
+- A person has at most one `ownerId`. Endorsed devices inherit it.
+- Only friendships of a **bound** person can hold grants **from** that person; a person without owner
+  only receives. A recipient needs no owner at all, which is why the MCP server never has one.
+
+### 4.4 Multiple devices of one person
+
+- The first identity registered becomes the **root** of a new person; `personId` is the root's
+  `identityId`. The root's keys are what friends pin.
+- Further devices register with an `endorsement` `{ endorserIdentityId, signature }` (section 3.6)
+  produced by an existing device of the same person after it scanned the new device's public keys
+  (QR or pasted code; the pairing UI is phase 2 of the epic, the protocol is fixed here). The server
+  verifies the signature and adds the device to the person. At most `MAX_DEVICES_PER_PERSON` (10).
+- A device removes another device (or itself) with `DELETE /api/v1/identities/{identityId}`
+  authenticated by a session of the same person.
+- Friends fetch the device list of a friendship (section 5.4) and only seal to devices whose
+  endorsement chain verifies from the pinned root. An unverifiable device is ignored and shown as
+  warning.
+- A device that gets lost: remove it from another device, or let it expire (section 11). There is no
+  recovery of private keys: **no key backup in the MVP.**
+
+### 4.5 Lost private key
+
+If the only device is lost, the identity cannot be used again. There is no backup and no server-side
+recovery. The user registers a **new identity** and re-connects with friends (new friends link).
+Grants and friendships of the old identity expire server-side (section 11); the **sharer shares
+again** (re-grant). The new key of the same friend arrives as a *new* friend request; the app warns
+when its display name matches an existing friend with a different key (section 5.5) and recommends
+removing the old entry. This is deliberate: no mechanism transfers trust to a new key without the humans
+re-verifying.
+
+## 5. Friendships
+
+### 5.1 Friend code
+
+A signed-in identity creates a friend code (`POST /api/v1/friend-codes`):
+
+- 128-bit random, base64url (22 characters), stored as SHA-256 hash only, like invite codes.
+- **Single use** (consumed when a request is created, whatever the outcome) and **expiring**:
+  `FRIEND_CODE_TTL_HOURS`, default **24 h**; the issuer may ask for a shorter or longer ttl up to 168 h.
+- At most `MAX_FRIEND_CODES_PER_IDENTITY` (5) unexpired unused codes per identity.
+- The issuer can list and delete its open codes.
+- The code names no person and carries no key. Anyone holding it can **ask once**; they cannot obtain
+  access. It is a capability to knock, not a secret that protects data (a leaked code is bounded by
+  the issuer's confirmation and the fingerprint check).
+- **No discoverable handles:** there is no search, no list of identities and no lookup by name,
+  e-mail or id. Identity ids are random UUIDs, never exposed except to the person itself and to its
+  friends.
+
+### 5.2 Request
+
+1. The requester **resolves** the code: `GET /api/v1/friend-codes/{code}` returns the issuer's
+   public keys, fingerprint and optional display name (no auth, rate limited). Nothing changes yet.
+2. The requester's app computes the fingerprint from the returned keys and compares it with the
+   `fp` of the link. Mismatch: abort and warn (`fingerprint_mismatch`, client side). A code typed by
+   hand has no `fp`: the app shows the fingerprint and asks the user to compare it with the issuer's
+   screen before continuing.
+3. The requester sends the request (`POST /api/v1/friend-codes/{code}/requests`, identity session)
+   with an optional `displayName` (at most 40 characters, a label the requester chooses). That is all
+   it carries; the request details are the requester's two public keys (already registered), the
+   display name and timestamps. No message text, no phone number, no avatar. The code is now used.
+4. The requester pins the issuer's keys **provisionally** (it already compared fingerprints).
+5. The issuer sees the pending request (`GET /api/v1/friend-requests`) with the requester's
+   fingerprint and display name and **confirms every request** (accept or decline), after comparing
+   the fingerprint with the other person's screen. Nothing happens automatically, not even for a
+   known display name.
+6. On accept the issuer pins the requester's keys, and the friendship becomes active. On decline,
+   cancel or expiry the provisional pin is dropped.
+
+The state machines:
+
+```text
+friend code:     active --request created--> used          active --ttl--> expired
+                 active --issuer deletes--> deleted (unknown code afterwards)
+
+friend request:  pending --accept--> accepted (creates the friendship)
+                 pending --decline--> declined          pending --requester cancels--> cancelled
+                 pending --FRIEND_REQUEST_TTL_DAYS (7)--> expired
+
+friendship:      active --either person removes--> ended (removed)
+                 active --every device of a person expired--> ended (identity_expired)
+```
+
+Both terminal friendship states are visible to both persons for `TOMBSTONE_RETENTION_DAYS` (30) so
+the app can say *what happened*, then the row is deleted. An ended friendship cannot be revived: a new
+friend code starts a new friendship.
+
+### 5.3 Spam resistance
+
+- A request needs a **valid, unused code**, which the issuer handed out deliberately; there is no
+  other way to contact a person. One code allows exactly one request.
+- At most `MAX_PENDING_REQUESTS` (20) pending incoming requests per person; further requests fail with
+  `rate_limited`. Declined or expired requests free the slot.
+- At most `MAX_FRIENDS_PER_PERSON` (200) friendships (`friend_limit_reached`).
+- IP rate limits (express-rate-limit, as for invites): the failed attempts of resolve, request,
+  session and redeem endpoints count against `RATE_LIMIT_SECRETS`; registration and request creation
+  use the new `RATE_LIMIT_IDENTITIES` and `RATE_LIMIT_FRIEND_REQUESTS` (default 10 per 15 minutes
+  and IP each).
+- The issuer can block further spam by deleting its open codes. A person that declines a request
+  learns nothing more about the requester than its keys and display name.
+- Friend requests never trigger a push or e-mail from the server; the app shows them when it syncs.
+
+### 5.4 Friendship data
+
+`GET /api/v1/friendships/{friendshipId}` returns the peer person and its **devices**: for each
+`identityId`, both public keys, fingerprint, `endorsement` (for non-root devices) and `state`
+(`active` or `expired`). The root's keys are what the app pinned. Because the server only relays
+this list, a missing device is an availability problem, never a confidentiality one.
+
+### 5.5 Pinning and changed keys (TOFU)
+
+Each app keeps, per friend: `personId`, the **root** X25519 and Ed25519 public keys, the fingerprint,
+the display name, the server, and the date it was pinned. Rules:
+
+1. **First contact:** pin after fingerprint comparison (link `fp`, then the user's comparison).
+2. **Every sync** of a friendship compares the root keys returned by the server with the pins.
+   A difference is `peer_key_changed` (client side): the app **blocks** sealing grants to, accepting
+   grants from and displaying shares of that friend, shows old and new fingerprint and offers only
+   "remove friend" or "verify and re-pin" (an explicit action after the user compared fingerprints
+   in person).
+3. A grant is accepted only if its sender device verifies from the pinned root (the sender is the
+   root itself or an endorsed device, section 3.6).
+4. A **new friend request** whose display name equals an existing friend's but with different keys
+   shows a prominent warning ("a friend with this name already exists, with a different key").
+5. Manual comparison of the fingerprint always remains available in the friend's detail screen; the
+   fingerprint in a link only helps if the link arrived unmodified (section 8.5).
+
+## 6. Grants, inbox and redeem
+
+### 6.1 Sharing a habit with a friend
+
+The sharer's app, for share `S` at key revision `r` and friend `F`:
+
+1. Fetches `GET /friendships/{id}` (session) and verifies the pinned root and each device's endorsement.
+   Ended friendship: `friendship_ended`; peer identity expired: `identity_expired`.
+2. For every **active, verified** peer device `d`: builds the AAD with `d`'s fingerprint, seals the
+   share key (section 3.3), signs (section 3.4).
+3. Sends all grants in one request: `POST /api/v1/friendships/{friendshipId}/grants` with the device
+   token. The server checks: the device token's owner owns share `S` and is bound to a member person
+   of the friendship; the friendship is active; each `identityId` is an active device of the **peer**
+   person; `keyRevision` equals the share's current one; the signature verifies with the sender's
+   registered key; the `grant` has the `g1.` shape. It stores each grant as an opaque string.
+4. A second grant for the same share and recipient device **replaces** a pending one. If the device
+   already redeemed one, the new grant is delivered as usual and its redemption replaces the earlier
+   reader token (the old token then answers `access_revoked`). This is the **re-grant** that recovers
+   from a lost device, a lost reader token or a rotation.
+
+Multi-device recipients receive **one grant per device key**, so a device only ever needs its own
+private key. A device registered *after* the grant was made gets nothing until the sharer shares
+again; the app can offer "share with new device of Bob" when the device list changes.
+
+### 6.2 Inbox
+
+`GET /api/v1/inbox` (session of the recipient device) lists the grants addressed to **this identity**
+that are not redeemed: `grantId`, `friendshipId`, `shareId`, `keyRevision`, `grant`,
+`senderIdentityId`, `senderSignature`, `createdAt`, `expiresAt`. The server returns at most 200 items,
+oldest first. The recipient app, per item:
+
+1. Fetch the friendship (pins, devices, endorsement), find the sender device, check the sender signature.
+2. Unseal with its X25519 private key and the AAD built from the item's `shareId`, `keyRevision`
+   and **its own** fingerprint.
+3. Only then **redeem**; on an unverifiable item show it as suspicious and offer `DELETE /inbox/{grantId}`.
+4. Store the share key, reader token, `keyRevision` and server together, atomically on the device
+   (and for the MCP server in its vault, section 13), before treating the share as added.
+
+### 6.3 Redeem
+
+`POST /api/v1/inbox/{grantId}/redeem` (session) is **single use**, like an invite redemption:
+
+- It deletes the grant ciphertext, creates a reader for `(share, recipient device)` bound to the
+  grant's `keyRevision`, and returns the `readerToken` once (`rt_...`, stored as hash).
+- It fails with `grant_already_redeemed` (410) on a second call, `grant_expired`, `grant_not_found`
+  (also for grants of another identity), `friendship_ended`, `share_ended`, or `key_rotated` when the
+  share has meanwhile moved to a newer key revision (the stale grant is deleted by this attempt; wait
+  for the newer one).
+- A crash between redeem and storing the result loses the reader token. Recovery is a **re-grant**;
+  the client order in 6.2 keeps the window as small as possible.
+
+### 6.4 Reading
+
+Reading a share is unchanged: `GET /api/v1/shares/{shareId}?since=` with the reader token. The share
+response gains `keyRevision`. After a new key revision a reader **must reset its cache and read from
+`since=0`**: the server deleted all entries at rotation (section 7.3).
+
+## 7. Revocation and rotation
+
+### 7.1 Remove access of a friend to one share
+
+`DELETE /api/v1/shares/{shareId}/friends/{friendshipId}` (device token of the owner):
+
+- deletes the pending grants of that friend for that share;
+- revokes all readers of that friend's devices for that share (the rows stay as tombstones for
+  `TOMBSTONE_RETENTION_DAYS`, the data is gone at once);
+- a reader request with such a token answers **401 `access_revoked`**; once the tombstone is cleaned
+  up the token is simply unknown (`401` without code). The same happens for
+  `DELETE /shares/{id}/readers/{readerId}` of an invite reader (an additive change of that endpoint).
+
+This stops **new data**. It cannot take back what the friend already decrypted, and the friend keeps
+the old share key. Say so in the app UI.
+
+### 7.2 Remove a friend
+
+`DELETE /api/v1/friendships/{friendshipId}` by either person: the friendship ends; all grants between
+the two persons are deleted; **all readers of both directions are revoked** (tombstones answer
+`access_revoked` as above). The other person sees `friendship_ended` (410) on every friendship call
+and `state: ended, endedReason: removed` in lists.
+
+### 7.3 Key rotation (real exclusion)
+
+Exclusion needs a new key, because a friend holds the old one:
+
+1. The owner's app generates a new share key and re-encrypts `meta` and all entries locally.
+2. `POST /api/v1/shares/{shareId}/key-rotation` with `{ keyRevision: r+1, meta }` (device token). The
+   server requires `keyRevision == current + 1` (`key_revision_conflict` otherwise), sets it, **replaces
+   `meta`, deletes all entries** and increments the sync `revision`. From then on every reader whose
+   `keyRevision` is older (invite readers included) is *stale*: it gets `key_rotated` instead of any
+   ciphertext. Pending grants of older revisions stay until a newer grant for the same device
+   replaces them, or until a redeem attempt answers `key_rotated` and deletes them.
+3. The app uploads all entries re-encrypted with the new key (`PUT .../entries`).
+4. The app seals the **new** key to every remaining friend device (section 6.1, new `keyRevision`) and
+   posts grants.
+
+What readers see:
+
+- A reader token of an older revision gets **409 `key_rotated`** on `GET /shares/{id}` (it receives no
+  ciphertext any more). The app shows "stale key, waiting for a new grant". Removed friends stay in
+  this state until a grant arrives. Friends **removed before** the rotation have revoked tokens and
+  get `access_revoked`; they never receive a new grant, so they stay excluded.
+- A fresh grant for a **known share** with a higher `keyRevision` is an *update*: the reader unseals,
+  redeems (new reader token), replaces key, token and revision, and re-syncs from `since=0`.
+- A reader that never sees the grant (the friend stays online-less, the MCP server between requests)
+  stays `key_rotated` until it fetches its inbox.
+- Invite readers cannot be re-granted by themselves: they have no identity. After a rotation the
+  sharer issues a new invite that carries the new key to keep them.
+
+## 8. Friends link
+
+### 8.1 Forms
+
+A friends link carries **no key material**: the habits-server base URL, a single-use friend code, the
+issuer's fingerprint and a version. There are two https forms and one custom-scheme form; apps,
+the library helper `parseFriendLink` (lib-habits-share#24) and the landing page must understand all.
+
+| Form | Shape | Hosted by |
+| --- | --- | --- |
+| A, server-hosted (canonical for people using habits-server) | `https://<server><base-path>/friend/<code>#fp=<fingerprint>&v=1` | habits-server itself; the server is the origin plus base path, like `/invite/<code>` |
+| B, third-party-hosted | `https://<host>/friend#s=<server base URL>&c=<code>&fp=<fingerprint>&v=1` | any web origin that serves a static `/friend` page, for example the MCP server, which issues links of its own origin for an identity registered on a different habits-server |
+| C, custom scheme | `improvemess-habits://friend?s=<server base URL>&c=<code>&fp=<fingerprint>&v=1` | the app; no web host involved |
+
+Example values (from the vectors, code and fingerprint are test values):
+
+```text
+A  https://habits.example.com/habits/friend/Zq3v1mT0cX8yWb2nA5rK4g#fp=158585780951736173157190013803370198175944679863226805195473&v=1
+B  https://mcp.example.org/friend#s=https%3A%2F%2Fhabits.example.com%2Fhabits&c=Zq3v1mT0cX8yWb2nA5rK4g&fp=158585780951736173157190013803370198175944679863226805195473&v=1
+C  improvemess-habits://friend?s=https%3A%2F%2Fhabits.example.com%2Fhabits&c=Zq3v1mT0cX8yWb2nA5rK4g&fp=158585780951736173157190013803370198175944679863226805195473&v=1
+```
+
+Rules for all forms:
+
+- Parameters: `s` the habits-server base URL of the identity (https only, the normalization of
+  section 3.1), `c` the friend code (`[A-Za-z0-9_-]{16,64}`), `fp` the canonical 60-digit fingerprint
+  of the **issuer's identity** (section 3.2), `v` the format version (`1`). `s` and the others are
+  percent-encoded as `application/x-www-form-urlencoded` (what `URLSearchParams` produces); parsers
+  decode.
+- In the https forms the parameters are in the **fragment**, so they never reach any server log or
+  `Referer` of the host. Form C has no host and uses a query.
+- **Form A resolution:** `s` is not repeated, it is the page's origin and base path (everything
+  before `/friend/<code>`). The server hosting the page therefore *is* the habits-server that holds the
+  code.
+- **Form B resolution:** the host serving the page is irrelevant for trust; `s` names the habits-server.
+  The page cannot check the state of the code (cross-origin) and just offers the app link. Hosts
+  must serve it with the same hardening as the invite page (no external resources, strict CSP,
+  `Referrer-Policy: no-referrer`).
+- **Versioning:** `v` is mandatory. A parser that sees an unknown `v` fails with a typed error; it
+  does not guess. New versions must keep `s`, `c`, `fp` meaningful or use new parameter names.
+- **Single use and expiry:** the code is single use and expires (default 24 h) as in section 5.1;
+  the link is therefore harmless once used or expired. It can be pasted into a chat or shown as a QR code.
+- The scheme is **new**: `improvemess-habits://` only. There is no legacy-named alias, unlike the
+  invite link.
+- The user **confirms each request** in the app (issuer side, section 5.2); the link never creates
+  a friendship by itself.
+
+### 8.2 Landing page `/friend/<code>`
+
+`GET /friend/{code}` on habits-server (form A), alongside `/invite/{code}`:
+
+- HTML, no share or person content, no issuer name. Same headers as the invite page (CSP with nonce,
+  `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `robots: noindex`, `de`/`en`).
+- States by status: valid 200, used 410 (`friend_code_used`), expired 410 (`friend_code_expired`),
+  unknown 404 (`friend_code_not_found`); the state is derived from the code hash like `inviteState`.
+- For a valid code, JavaScript reads `fp` and `v` from the fragment, derives the server base URL from
+  `location` and shows "Open in Improvemess Habits", which links to form C
+  (`improvemess-habits://friend?s=<base>&c=<code>&fp=<fp>&v=<v>`), plus the app download link. A
+  missing `fp` in the fragment is allowed (the link still works, the app asks for a manual
+  comparison); a missing code cannot happen because it is in the path.
+- The Android app registers an App Link for `https://habits.improvemess.com/friend/*` and (form B)
+  for the hosts it knows; other self-hosted servers reach the app through the page and form C.
+- `/friend` without a code on habits-server answers 404; form B pages are the third party's.
+
+### 8.3 Issuing a link
+
+`POST /api/v1/friend-codes` returns `code`, the form A `url` (without fragment, like `inviteSchema.url`;
+the client appends `#fp=...&v=1`), `fingerprint` and `expiresAt`. A client that hosts its own page (MCP)
+builds form B from the same `code`, `fingerprint` and the habits-server URL.
+
+### 8.4 Behaviour of the app
+
+1. Parse (any form). Unknown `v`, wrong shape, `s` not https: show "invalid friends link".
+2. Resolve the code on `s`, compute the fingerprint of the returned keys, compare with `fp`.
+3. Show the fingerprint (and the issuer's display name) and send the request only after the user taps.
+4. Wait for the issuer's confirmation.
+
+### 8.5 What the fingerprint in the link does and does not do
+
+The fingerprint lets the app pin the issuer's keys from the first contact **only if the link reached
+the user unmodified**. An attacker who can rewrite the link can replace code, server and fingerprint
+together. Therefore the manual comparison of the fingerprint (read aloud, side by side) stays
+available and recommended, in both directions, and the issuer's side is **always** manual (the issuer
+compares the requester's fingerprint before accepting).
+
+## 9. API sketch
+
+JSON bodies use **camelCase** (like the existing API: `ownerId`, `deviceToken`, `readerToken`);
+timestamps are ISO 8601 with offset; errors are `{ "error": "...", "code": "..." }`
+(section 10). All paths below are under the base path. New zod schemas live in `src/schemas.ts`, new
+`operation()` entries in the route modules, and the contract test in `src/openapi.test.ts` applies.
+
+Auth kinds: `none`; `session` = `Bearer it_...`; `device` = `Bearer dt_...` (existing owner device);
+`reader` = `Bearer rt_...`. "Failed" in rate limit means failed attempts only (`secretLimit`).
+
+### 9.1 Endpoints
+
+| Method and path | Auth | Purpose | Issue |
+| --- | --- | --- | --- |
+| `POST /api/v1/identities` | none (proof of possession in body), limit | Register an identity (root or endorsed device); optional owner binding | #26 |
+| `POST /api/v1/identities/challenges` | none, failed-limit | Issue a challenge | #26 |
+| `POST /api/v1/identities/sessions` | none, failed-limit | Verify the signature, return a session token | #26 |
+| `GET /api/v1/identities` | session | List the devices of the caller's person | #26 |
+| `DELETE /api/v1/identities/{identityId}` | session (same person) | Remove a device (ends friendships if it was the last) | #26 |
+| `PUT /api/v1/identities/self/owner` | session | Bind the caller's person to an owner (needs `deviceToken` in body) | #26 |
+| `POST /api/v1/friend-codes` | session | Create a friend code | #27 |
+| `GET /api/v1/friend-codes` | session | List own open codes | #27 |
+| `DELETE /api/v1/friend-codes/{codeId}` | session | Delete an open code | #27 |
+| `GET /api/v1/friend-codes/{code}` | none, failed-limit | Resolve a code: issuer public keys | #27 |
+| `POST /api/v1/friend-codes/{code}/requests` | session, limit | Send a friend request (consumes the code) | #27 |
+| `GET /api/v1/friend-requests?direction=incoming\|outgoing` | session | List requests | #27 |
+| `POST /api/v1/friend-requests/{requestId}/accept` | session (issuer) | Confirm; creates the friendship | #27 |
+| `POST /api/v1/friend-requests/{requestId}/decline` | session (issuer) | Decline | #27 |
+| `DELETE /api/v1/friend-requests/{requestId}` | session (requester) | Cancel | #27 |
+| `GET /api/v1/friendships` | session | List friendships (ended ones too, with `endedReason`) | #27 |
+| `GET /api/v1/friendships/{friendshipId}` | session | Peer person and its devices with keys and endorsements | #27 |
+| `DELETE /api/v1/friendships/{friendshipId}` | session | Remove a friend; revokes everything between the two | #27, #29 |
+| `GET /friend/{code}` (HTML, no `/api`) | none | Landing page | #30 |
+| `POST /api/v1/friendships/{friendshipId}/grants` | device | Upload sealed grants (one per recipient device) | #28 |
+| `GET /api/v1/shares/{shareId}/grants` | device | List pending grants of a share | #28 |
+| `GET /api/v1/inbox` | session | Pending grants of the caller's device | #28 |
+| `POST /api/v1/inbox/{grantId}/redeem` | session | Redeem: returns a reader token | #28 |
+| `DELETE /api/v1/inbox/{grantId}` | session | Discard a grant | #28 |
+| `DELETE /api/v1/shares/{shareId}/friends/{friendshipId}` | device | Revoke a friend's access to one share | #29 |
+| `POST /api/v1/shares/{shareId}/key-rotation` | device | Start key revision r+1 | #29 |
+
+Additive changes to existing endpoints:
+
+- `GET /.well-known/improvemess-habits-server` gains `features: ["friends-v1"]` so apps detect
+  support (older servers omit it). The legacy discovery alias is untouched.
+- `GET /api/v1/shares/{shareId}` gains `keyRevision` (1 for all existing shares).
+- `GET /api/v1/shares/{shareId}/readers` entries gain optional `friendshipId`, `identityId`,
+  `keyRevision` and `source` (`invite` or `grant`).
+- Reader requests and `DELETE /shares/{id}/readers/{readerId}` gain the codes `access_revoked`,
+  `reader_expired` and `key_rotated` (section 10).
+
+### 9.2 Identities
+
+`POST /api/v1/identities`
+
+```json
+{
+  "x25519PublicKey": "QJ1DMDxFd9yzUmDfZrGNxF09mb3lzV8PuUYSNrEYoDQ",
+  "ed25519PublicKey": "vVM1BBdMcA75oBJVVwq8IHz1qYIKBZAFAGWk86EkWcU",
+  "signature": "<registration proof, 86 chars>",
+  "name": "Pixel 8",
+  "deviceToken": "dt_...",
+  "endorsement": { "endorserIdentityId": "<uuid>", "signature": "<86 chars>" }
+}
+```
+
+`name`, `deviceToken` and `endorsement` are optional. `201`:
+
+```json
+{
+  "identityId": "c2a7e5d4-1b3f-4e6a-8d9c-0f1e2d3c4b5a",
+  "personId": "c2a7e5d4-1b3f-4e6a-8d9c-0f1e2d3c4b5a",
+  "fingerprint": "084723888308934708575006657291598409693060654272711481412300",
+  "ownerId": null,
+  "createdAt": "2026-12-01T10:00:00.000Z"
+}
+```
+
+`POST /api/v1/identities/challenges` `{ "identityId": "<uuid>" }` returns `201`:
+
+```json
+{
+  "challengeId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "nonce": "YFKeldgH-KBK04ZWAugX807UsXa2Exa_DuhX2kWOZzA",
+  "expiresAt": "2026-12-01T10:02:00.000Z"
+}
+```
+
+`POST /api/v1/identities/sessions` `{ identityId, challengeId, signature }` returns `201`
+`{ "sessionToken": "it_...", "expiresAt": "..." }`.
+
+`GET /api/v1/identities` returns `{ "identities": [{ identityId, personId, name, fingerprint, state,
+createdAt, lastUsedAt }] }`. `PUT /api/v1/identities/self/owner` `{ "deviceToken": "dt_..." }` returns
+`{ "ownerId": "<uuid>" }`.
+
+### 9.3 Friend codes, requests, friendships
+
+`POST /api/v1/friend-codes` `{ "displayName": "Alice", "ttlHours": 24 }` (both optional) returns `201`:
+
+```json
+{
+  "codeId": "5b0c3c1e-8a5f-4d7e-9a3b-2f1c6d7e8f90",
+  "code": "Zq3v1mT0cX8yWb2nA5rK4g",
+  "url": "https://habits.example.com/habits/friend/Zq3v1mT0cX8yWb2nA5rK4g",
+  "fingerprint": "158585780951736173157190013803370198175944679863226805195473",
+  "expiresAt": "2026-12-02T10:00:00.000Z"
+}
+```
+
+`GET /api/v1/friend-codes/{code}` returns `200`:
+
+```json
+{
+  "issuer": {
+    "identityId": "...",
+    "x25519PublicKey": "...",
+    "ed25519PublicKey": "...",
+    "fingerprint": "...",
+    "displayName": "Alice"
+  },
+  "expiresAt": "2026-12-02T10:00:00.000Z"
+}
+```
+
+`POST /api/v1/friend-codes/{code}/requests` `{ "displayName": "Bob" }` returns `201`
+`{ "requestId", "state": "pending", "issuer": { same as above }, "expiresAt" }`.
+
+`GET /api/v1/friend-requests?direction=incoming` returns:
+
+```json
+{
+  "requests": [
+    {
+      "requestId": "...",
+      "direction": "incoming",
+      "state": "pending",
+      "peer": {
+        "identityId": "...",
+        "x25519PublicKey": "...",
+        "ed25519PublicKey": "...",
+        "fingerprint": "...",
+        "displayName": "Bob"
+      },
+      "createdAt": "...",
+      "expiresAt": "..."
+    }
+  ]
+}
+```
+
+`accept` returns `200` `{ "friendshipId": "<uuid>", "peer": { as above } }`; `decline` and cancel return `204`.
+
+`GET /api/v1/friendships` returns
+`{ "friendships": [{ friendshipId, state: "active" | "ended", endedReason: null | "removed" | "identity_expired", peer: { personId, displayName, fingerprint }, createdAt, endedAt }] }`.
+
+`GET /api/v1/friendships/{friendshipId}`:
+
+```json
+{
+  "friendshipId": "...",
+  "state": "active",
+  "peer": {
+    "personId": "...",
+    "displayName": "Bob",
+    "devices": [
+      {
+        "identityId": "...",
+        "x25519PublicKey": "...",
+        "ed25519PublicKey": "...",
+        "fingerprint": "...",
+        "endorsement": null,
+        "state": "active"
+      }
+    ]
+  }
+}
+```
+
+The first device with `endorsement: null` is the root. `displayName` is whatever the peer chose; apps show the
+user's own label first.
+
+### 9.4 Grants and inbox
+
+`POST /api/v1/friendships/{friendshipId}/grants` (device token):
+
+```json
+{
+  "shareId": "9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5",
+  "keyRevision": 2,
+  "senderIdentityId": "<uuid of the signing device of the sharer>",
+  "grants": [
+    {
+      "identityId": "<recipient device uuid>",
+      "grant": "g1....",
+      "signature": "<section 3.4, 86 chars>"
+    }
+  ]
+}
+```
+
+At most 10 grants per request. `201`: `{ "grants": [{ "grantId", "identityId", "expiresAt" }] }`.
+
+`GET /api/v1/inbox`:
+
+```json
+{
+  "items": [
+    {
+      "grantId": "...",
+      "friendshipId": "...",
+      "shareId": "...",
+      "keyRevision": 2,
+      "grant": "g1....",
+      "senderIdentityId": "...",
+      "senderSignature": "...",
+      "createdAt": "...",
+      "expiresAt": "..."
+    }
+  ]
+}
+```
+
+`POST /api/v1/inbox/{grantId}/redeem` (optional body `{ "displayName": "Bob" }` like the invite
+redeem) returns `201`, the existing `redeemed` shape plus `keyRevision`:
+`{ "shareId", "readerId", "readerToken": "rt_...", "keyRevision": 2, "status": "active" }`.
+
+`GET /api/v1/shares/{shareId}/grants` returns
+`{ "grants": [{ grantId, friendshipId, identityId, keyRevision, createdAt, expiresAt }] }` (owner view; the
+ciphertext is not returned).
+
+### 9.5 Revocation and rotation
+
+`DELETE /api/v1/shares/{shareId}/friends/{friendshipId}` returns `204`.
+
+`POST /api/v1/shares/{shareId}/key-rotation` `{ "keyRevision": 3, "meta": "v1...." }` returns
+`200` `{ "keyRevision": 3, "revision": 41 }`.
+
+### 9.6 Data model (for the implementation issues)
+
+New tables, each with a new migration (never edit released ones): `identities` (id, person_id,
+x25519_pub, ed25519_pub, fingerprint, name, owner_id nullable, endorsed_by nullable, endorsement,
+created_at, last_used_at, expired_at), `challenges`, `sessions` (token hash), `friend_codes` (code
+hash), `friend_requests`, `friendships` (person_a, person_b, state, ended_reason, timestamps), `grants`
+(recipient identity, share, key_revision, sealed string, sender id and signature, created_at,
+redeemed_at), plus on `shares` the column `key_revision` (default 1) and on `readers` the columns
+`identity_id`, `friendship_id`, `key_revision`, `revoked_at`, `revoked_reason`, `expired_at`. Reader
+rows of revoked or expired readers keep only the token hash and the reason until the tombstone
+period ends.
+
+## 10. Error codes
+
+All failures use `{ "error": "<human readable>", "code": "<machine readable>" }`, the mechanism
+already used for invites. A code has exactly one HTTP status. Plain `400` for schema validation keeps
+its current shape without code. Codes are **stable API**; messages are not.
+
+| Status | `code` | Meaning and what the client does |
+| --- | --- | --- |
+| 404 | `invite_not_found` | existing |
+| 410 | `invite_already_redeemed` | existing |
+| 410 | `invite_expired` | existing |
+| 410 | `share_ended` | existing: the owner ended the share (also on grant redeem and grant upload) |
+| 400 | `invalid_public_key` | A key is not 32 bytes of base64url or is a low-order point |
+| 400 | `endorsement_invalid` | The device endorsement does not verify or the endorser belongs to another person |
+| 400 | `grant_invalid` | A grant string is not `g1.` + exactly 92 bytes, or a signature field has the wrong shape |
+| 401 | `signature_invalid` | Challenge, registration, endorsement or grant signature does not verify. The challenge is spent |
+| 401 | `session_expired` | The session token is expired: create a new challenge and session |
+| 401 | `access_revoked` | A reader token was revoked (by the sharer, a friendship end or a re-grant). Show "access removed", offer to delete the share locally |
+| 401 | `reader_expired` | A reader token was removed by retention (section 11). Ask the sharer to share again |
+| 404 | `identity_not_found` | Unknown identity, or not part of this person or friendship |
+| 404 | `challenge_not_found` | Unknown or already used challenge |
+| 404 | `friend_code_not_found` | Unknown or deleted code |
+| 404 | `friend_request_not_found` | Unknown request, or not yours |
+| 404 | `friendship_not_found` | Unknown friendship, or not yours |
+| 404 | `grant_not_found` | Unknown grant, or addressed to another identity |
+| 404 | `share_not_found` | Unknown share, or not of this owner |
+| 409 | `identity_exists` | This key pair is already registered on this server |
+| 409 | `identity_limit_reached` | `MAX_DEVICES_PER_PERSON` reached |
+| 409 | `owner_not_bound` | The person has no owner binding, or the device token's owner is not a member of the friendship |
+| 409 | `cannot_befriend_self` | The code is the caller's own, or both identities are the same person |
+| 409 | `already_friends` | An active friendship exists |
+| 409 | `friend_limit_reached` | `MAX_FRIENDS_PER_PERSON` reached |
+| 409 | `friend_request_not_pending` | The request was already accepted, declined, cancelled |
+| 409 | `key_revision_conflict` | Owner side: `keyRevision` is not what the server expects (grant upload: current revision; rotation: current + 1) |
+| 409 | `key_rotated` | Reader side: the reader token or grant belongs to an older key revision. Stale key: wait for a new grant |
+| 410 | `identity_expired` | This identity expired (unused), or the peer's person has no active device left |
+| 410 | `challenge_expired` | The challenge is older than `CHALLENGE_TTL_SECONDS` |
+| 410 | `friend_code_expired` | The code is older than its ttl |
+| 410 | `friend_code_used` | The code was already used for a request |
+| 410 | `friend_request_expired` | The pending request was not decided within `FRIEND_REQUEST_TTL_DAYS` |
+| 410 | `friendship_ended` | The friendship ended (removed or expired); see `endedReason` on the friendship |
+| 410 | `grant_already_redeemed` | The grant was redeemed already. Recovery: ask the sharer to share again |
+| 410 | `grant_expired` | The grant outlived `GRANT_RETENTION_DAYS` |
+| 429 | `rate_limited` | Too many requests or pending requests. The existing plain `429` gains this code |
+
+Client-side conditions (never an HTTP status, listed so apps and the library use the same strings
+in typed errors): `fingerprint_mismatch` (link `fp` differs from the resolved keys), `peer_key_changed`
+(section 5.5), `grant_unseal_failed`, `grant_sender_unverified`, `friend_link_invalid`,
+`friend_link_version_unsupported`.
+
+Order of checks on reader requests: unknown token `401` without code, then revoked `401
+access_revoked`, expired `401 reader_expired`, stale `409 key_rotated`, otherwise normal answers.
+For rate limited and not-found cases the server must not reveal more than the table says; for example
+`grant_not_found` for a grant of another identity.
+
+lib-habits-share maps these onto typed errors (`GrantRedeemError`, `ShareSyncError` subclasses with a
+`reason`, lib-habits-share#22 and #23) the way `InviteRedeemError` maps the invite codes today.
+
+## 11. Retention and configuration
+
+The cleanup job (timestamps only) gains the rows below. New variables extend `Retention` and the
+README table; defaults in bold.
+
+| Case | Rule | Variable |
+| --- | --- | --- |
+| Friend code unused | Expires after **24 h**, deleted a day later | `FRIEND_CODE_TTL_HOURS=24` |
+| Friend request pending | Expires after **7 days** | `FRIEND_REQUEST_TTL_DAYS=7` |
+| Grant not redeemed | Deleted after **90 days** (long enough for recipients that only fetch their inbox during a user request, such as the MCP server) | `GRANT_RETENTION_DAYS=90` |
+| Grant redeemed | Ciphertext deleted at redeem | none |
+| Identity not used | Expires after **12 months** without session creation or identity request; grants for it are deleted, friendships end with `identity_expired` | `IDENTITY_RETENTION_DAYS=365` |
+| Ended friendship, revoked or expired reader | Tombstone for **30 days**, so peers see why | `TOMBSTONE_RETENTION_DAYS=30` (existing) |
+| Reader token from a grant | Deleted after **6 months** only if neither the reader nor its identity was used in that time (the identity's use refreshes it), then answers `reader_expired` | `READER_RETENTION_DAYS=180` (existing) |
+| Challenge, session | Challenge **120 s**, session **15 min** | `CHALLENGE_TTL_SECONDS=120`, `SESSION_TTL_MINUTES=15` |
+
+Limits (defaults): `MAX_FRIEND_CODES_PER_IDENTITY=5`, `MAX_PENDING_REQUESTS=20`,
+`MAX_FRIENDS_PER_PERSON=200`, `MAX_DEVICES_PER_PERSON=10`, `RATE_LIMIT_IDENTITIES=10` and
+`RATE_LIMIT_FRIEND_REQUESTS=10` (per 15 minutes and IP).
+
+**Expiry of identities (#31):**
+
+- *Use* of an identity is a successful session creation or an authenticated identity request (not
+  being named by a friend). Unused identities expire after `IDENTITY_RETENTION_DAYS` and are
+  deleted with their sessions, open codes, requests and pending grants.
+- A person lives while any of its devices is active; its root key row is kept as long as the person
+  is referenced. When the last device expires, all friendships of the person end with
+  `endedReason: identity_expired` and **both sides see a clear "identity gone" state** (a `410
+  identity_expired` when a sharer tries to grant). Tombstones go after 30 days.
+- The reader tokens that were issued to an expired identity are cleaned by the reader rule above.
+- **The MCP server's vault identity falls under this like any other:** if its vault is deleted by
+  its retention cleanup or the connect code is lost, the private key is gone, nobody can deregister it, and
+  habits-server removes the identity after 12 months without use. Every request of a user refreshes it.
+
+## 12. Threat model
+
+### 12.1 Metadata that habits-server learns (accepted, documented)
+
+Beyond today's (owner ids, share ids, entry dates, ciphertext sizes, timestamps, IP addresses in
+transit) the friends feature gives the **server operator**:
+
+- the **friend graph**: which person is friends with which, when the friendship started and ended;
+- **who received which share**: which person got a grant for which share id, when it was uploaded and
+  redeemed, and from which of the sharer's devices;
+- which **devices** a person has, their public keys, optional device names, `lastUsedAt` and when a
+  device syncs its inbox;
+- optional display names chosen for friend codes and requests (not verified, not required);
+- how often someone resolves codes or sends requests (rate limit data).
+
+It does **not** learn: share keys, private keys, habit names or contents, entry values, notes, or which
+real-world person a key belongs to beyond what display names say. Invite links reveal less (no
+friend graph, no recipient identity); the app tells users that friends mode shows the server who is
+friends with whom, and keeps invites for people who do not want that. Operators must not log request
+bodies, and the privacy statement of a hosted instance must name this metadata.
+
+### 12.2 Attacker table
+
+| Threat | What happens | Mitigation |
+| --- | --- | --- |
+| **Malicious or compromised server, key swap at first contact** | Serves its own public keys for a friend, so the sharer seals to the server | Fingerprint in the link (pins from first contact), manual comparison on both sides, pinning, `peer_key_changed` blocking. A swap after pinning is detected. If both the link and the first resolve are controlled by the attacker, only manual comparison helps |
+| Malicious server injects or replaces grants | It can seal a key it knows to the recipient | Sender signature (3.4) checked against pinned keys; unverifiable grants are not redeemed |
+| Malicious server withholds, delays or reorders grants or devices | Denial of service only | Accepted; re-share. The sharer sees pending grants (`GET /shares/{id}/grants`) |
+| Malicious server reads grants | It sees ciphertext | Sealed to the device X25519 key, never stored in the clear. A later leak of that device key opens still-stored grants (3.3) |
+| Network attacker | Same as the server on the wire | TLS only; the app talks to `https` servers only |
+| **Lost or stolen device** | The thief holds private keys and can open stored grants, read shares, request grants only by being a friend | Remove the device from another device or let it expire; sharer rotates the key (7.3) for real exclusion; Android Keystore, device lock |
+| Lost private key (no backup) | Identity unusable | New identity, new friend codes, sharer shares again (4.5); old data expires (section 11) |
+| **Replay** of a signature or request | Reusing a captured challenge response, grant or friend code | Single-use random challenge, bound to server URL and identity (3.5); grant AAD binds share, revision and recipient; friend codes single use; redeem single use |
+| Cross-server replay | A signature for server A used on B | Server URL inside every signed message |
+| **Spam through friend requests** | Flood of requests to a person | Only holders of an unused code can ask, once; pending cap; IP limits; no discoverability (5.3) |
+| Brute-forcing codes or ids | Guess a friend code | 128-bit random codes, hashed at rest, failed-attempt limits, short expiry, single use |
+| Phishing a friend code (a link that is a bad site) | The user opens a wrong page | The page has no secret; the fingerprint check and the issuer's confirmation remain; the landing page is static and fragment-only |
+| Impersonation by display name | A request named "Mom" | Names are labels; the request shows the fingerprint; warn on same name with new key (5.5); the user confirms every request |
+| Malicious friend | Keeps the old share key and everything it decrypted | Inherent. Rotation excludes them from **new** data |
+| Compromised sharer device | Can grant any share to a friend already pinned | The app already holds the keys; same as today |
+| Account takeover through owner binding | Bind someone's identity to an owner | Needs the device token (owner proof) and the identity session; both in one request |
+| Device enumeration | Learn which devices a person has | Visible to friends only (and the server) |
+| Identity key reuse across servers | Link a person across servers | Optional; the MCP server and privacy-minded clients use a pair per server |
+| Grinding fingerprints | Attacker generates keys until the fingerprint resembles the target | 199-bit fingerprint over both keys, compared in full |
+| Reader token after revocation | Old token still used | Tombstones answer `access_revoked`; rotation makes older readers receive no ciphertext |
+| Server learns key revisions | `keyRevision` is plaintext | Accepted metadata (a counter) |
+
+### 12.3 Limits
+
+- A friend with a share key can copy everything it decrypted. Revocation stops new data, rotation
+  stops new data being readable with the old key.
+- The server cannot prevent a sharer from sharing a friend's data onward.
+- The server operator can deny service, delete data, observe the metadata above and **tamper with
+  device lists**; none of this exposes a key.
+- A reader token is a bearer credential. Lose it and anybody with it can read ciphertext only; without the
+  share key that is useless, but the sharer should revoke it.
+
+## 13. The MCP server as a friend
+
+[habits-mcp-server](https://github.com/improvemess/habits-mcp-server) uses the same mechanism as a
+friend whose identity key lives in its vault.
+
+- **Identity per server, created lazily.** When a user adds a habits-server, the MCP server generates
+  a fresh key pair **for that habits-server**, stores it in the user's vault and registers it
+  (`POST /identities`, no owner binding). One vault is one identity per habits-server, shared by all
+  clients of that connect code.
+- **Vault.** Private keys are inside the vault sealed with `blobKey`, which exists only in the user's
+  tokens (mcp-as-friend.md, vault format v2). The operator of the MCP server cannot unseal grants offline.
+- **Sessions.** The MCP server can only sign during a user request. It does the challenge
+  signature, opens a session (`it_...`, 15 min) and fetches the inbox then, throttled; it never needs
+  a long-lived credential at habits-server.
+- **Friends link.** The user opens `/friend` on the MCP server, which creates a friend code through the
+  API (a client, signed in with its identity session) and shows form B of the link
+  (`https://<mcp>/friend#s=<habits-server>&c=...&fp=...&v=1`, a page of the MCP server's own origin
+  that points at the habits-server in `s`) and a QR code. The Habits app opens it (App Link on a
+  known host, else form C), resolves the code on `s` and sends the request.
+- **Confirmation.** The request is confirmed **by the user on the MCP server's page** while their
+  request is running (they compare the fingerprint of the phone shown there with the one in the app), and
+  the pin of the phone's keys goes into the vault. Pending requests live 7 days, so there is time.
+- **Grants wait.** Grants for the MCP identity are fetched only during a request, so they must wait:
+  `GRANT_RETENTION_DAYS=90`. If a grant outlives that, the sharer shares again.
+- **Lost vault.** If the connect code or vault is lost, the private key is gone; habits-server
+  expires the identity after `IDENTITY_RETENTION_DAYS` (12 months), friendships end with
+  `identity_expired`, the user reconnects and the sharer shares again. The user can deregister
+  voluntarily (`DELETE /identities/{id}`, `DELETE /friendships/{id}`) before deleting their vault;
+  retention cleanup cannot, because it has no `blobKey`.
+- **Rotation and revocation.** `access_revoked` becomes status `revoked` and `key_rotated` becomes
+  `stale-key` in the MCP tools. A fresh grant for a known share (higher `keyRevision`) *updates* key
+  and token in the vault instead of being rejected as a duplicate.
+- **Invite links** stay a fallback and `add_share` can drop them later (mcp-as-friend.md).
+
+## 14. Backward compatibility
+
+- **Invite links and the invite endpoints are unchanged**: `POST /shares/{id}/invites`,
+  `POST /invites/{code}/redeem`, `/invite/{code}`, their codes and the `#k=` fragment. A server that
+  supports friends supports invites exactly as before; invite readers keep working until a key
+  rotation (section 7.3), which is the only intended behaviour change for them.
+- Old apps ignore everything new. They keep calling the existing endpoints; responses only gain
+  fields (`keyRevision`, extra reader fields, `features`), and reader requests of revoked tokens answer
+  `401` with an extra `code`.
+- A client checks `features` in the discovery answer before offering friends; an old server simply
+  lacks the endpoints.
+- Migrations are additive; existing shares get `key_revision = 1` and existing readers
+  `key_revision = 1`, no identity.
+- The naming rule (no legacy names outside the app) holds: only the new `improvemess-habits://`
+  scheme and the `improvemess-habits-share:v1` context prefix are used; the legacy invite scheme and
+  the legacy AAD prefix are not extended.
+- `meta` and entries keep their `v1.` format; only grants use `g1.`. A future grant format uses
+  `g2.`; parsers reject unknown prefixes.
+
+## 15. Decisions, resolved open points and deviations
+
+Taken as the project owner's decisions: two key pairs per device (X25519 and Ed25519) registered
+together; fingerprint over both keys, 12 groups of 5 digits; single-use expiring friend code
+(24 h) with confirmation and TOFU pinning; ephemeral X25519 plus HKDF-SHA256 plus AES-256-GCM
+`g1.` grants; one grant per recipient device; no key backup, re-grant for recovery; unused identities
+expire after 12 months; read-only permission; friend graph metadata accepted and documented; the MCP
+server as a friend with 90 days grant retention; revocation by removal and, for real exclusion,
+rotation; machine-readable codes; the friends link.
+
+Where this document goes beyond or differs from the proposal, and why:
+
+| Topic | Choice | Reason |
+| --- | --- | --- |
+| AAD | `...:grant:{shareId}:{keyRevision}:{recipientFingerprint}` | The proposed AAD has no revision; without it an older grant could be replayed after a rotation and the server could relabel a grant. The key revision is the key id |
+| Sender authenticity | A detached Ed25519 `grant-sig` over the grant | An anonymous sealed box lets a malicious server inject a key it knows. This is the reason the sharer needs a signing key at all |
+| Fingerprint | SHA-256 twice with a counter, 60 bytes | One SHA-256 has too few bytes for 12 groups of 5 digits at full resolution |
+| Friendships between persons | Root identity plus endorsed devices, verified on the client | "One grant per recipient device" needs the sharer to learn the friend's devices without trusting the server |
+| Session tokens | One challenge signature returns a 15 minute bearer token | One signature per request is more code for every client and no extra security under TLS; the challenge is single use, bound to the URL |
+| Link form | Two https forms plus a scheme | `/friend/<code>` matches `/invite/<code>` and lets the server render the state; form B is needed for hosts that are not the habits-server (the MCP server). The `s` in the proposed single form is kept for form B and C |
+| Reader tombstones | Revoked and expired readers keep a hash row for 30 days | Needed to answer `access_revoked` and `reader_expired` instead of an anonymous 401 |
+| `PUBLIC_URL` | Required when friends are enabled | Every signed message contains the server URL, which the server must know |
+| Registered key pair per server | Optional reuse, MCP uses distinct pairs | Unlinkability across servers for those who want it; no protocol cost |
+| Invite readers on rotation | Become `key_rotated` and need a new invite | They have no identity to grant to; rotation must cut them off |
+
+No point of the proposal was found technically unsound.
+
+### Work that follows from this document
+
+- **habits-server:** #26 to #29, #31 and the landing page of #30 implement sections 4 to 9 and 11.
+  The contract test in `src/openapi.test.ts` covers every new route.
+- **lib-habits-share:** #20 (identity, fingerprint, signatures), #21 (grant seal and unseal, `grantAad`),
+  #22 (inbox, redeem, session helpers), #23 (revoked, rotated), #24 (`parseFriendLink` for all three
+  forms). All must pass the vectors.
+- **Habits app and MCP server:** key storage, pinning UI, friends link handling, inbox sync, vault v2.

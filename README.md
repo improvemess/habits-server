@@ -30,6 +30,10 @@ An invite can be redeemed **exactly once** and expires after `INVITE_TTL_DAYS` (
 
 Opened in a browser, `/invite/<code>` shows a landing page with no share content. The page offers an "open in app" link on the custom scheme `uhabits://invite?server=…&code=…&k=…&v=1`. That is still the scheme of app versions before the rename; it switches to `improvemess-habits://` once the app supports it (improvemess/habits-share-server#6).
 
+## Link-less sharing (planned)
+
+Besides invite links, friends will connect once (friends link or QR code, no secret inside) and the sharer then hands a share key to a friend as a **sealed grant** that only the friend's device can open. The server stays blind and the invite link keeps working unchanged. The protocol, threat model, API sketch, error codes and test vectors are specified in [docs/link-less-sharing.md](docs/link-less-sharing.md); nothing of it is implemented yet (see the issues #25 to #31).
+
 ## Self-hosting
 
 The image is published as `ghcr.io/improvemess/habits-server` (tags: `latest`, `X.Y.Z`, `X.Y`).
@@ -81,6 +85,15 @@ The cleanup job decides by timestamps only, never by content.
 | Invite not redeemed | Invalid and deleted after **7 days** | `INVITE_TTL_DAYS=7` |
 | Device token not used | Deleted after **12 months**; the owner stays while any device is active | `DEVICE_RETENTION_DAYS=365` |
 | Owner without devices and shares | Deleted (after a grace day) | — |
+
+Planned with link-less sharing (see the [spec](docs/link-less-sharing.md#11-retention-and-configuration), not implemented yet):
+
+| Case | Rule | Variable |
+| --- | --- | --- |
+| Friend code not used | Expires after **24 hours** | `FRIEND_CODE_TTL_HOURS=24` |
+| Friend request pending | Expires after **7 days** | `FRIEND_REQUEST_TTL_DAYS=7` |
+| Grant not redeemed | Deleted after **90 days** | `GRANT_RETENTION_DAYS=90` |
+| Identity key not used | Expires after **12 months**, with its friendships and grants | `IDENTITY_RETENTION_DAYS=365` |
 
 A share whose owner disappears becomes a tombstone first, so friends see "ended" for another 30 days before it goes.
 
