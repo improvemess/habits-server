@@ -4,7 +4,7 @@ import { type Request, type Response } from 'express';
 /** Languages of the landing pages; chosen from `Accept-Language`, English is the fallback. */
 export type Lang = 'de' | 'en';
 
-export const languageOf = (req: Request): Lang =>
+const languageOf = (req: Request): Lang =>
   req.acceptsLanguages('en', 'de') === 'de' ? 'de' : 'en';
 
 export function escapeHtml(value: string): string {
