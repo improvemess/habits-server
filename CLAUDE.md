@@ -20,7 +20,7 @@ The package is **ESM-only**: relative imports need explicit `.js` extensions. It
 - [src/app.ts](src/app.ts): `createApp(config, services)` wires everything; `createRouters()` lists all routers with their mount prefix. The whole app is mounted below `config.basePath`.
 - [src/schemas.ts](src/schemas.ts): zod schemas are the **single source of truth**. Routes validate with them (`parse()` from [src/validation.ts](src/validation.ts)) and the OpenAPI spec is generated from them.
 - Every route module exports `openApiPaths` (built with `operation()` from [src/openapi/operation.ts](src/openapi/operation.ts)) next to its `createXxxRouter()`. [src/openapi.ts](src/openapi.ts) merges them. [src/openapi.test.ts](src/openapi.test.ts) is a contract test: every registered route must be documented and vice versa, and the spec must be valid OpenAPI 3.1. **When you add a route, add its `operation()` too.**
-- [src/services/](src/services/): business logic on SQLite (`OwnerService`, `ShareService`, `runCleanup`). The services take a `Clock`, so tests can move time.
+- [src/services/](src/services/): business logic on SQLite (`OwnerService`, `ShareService`, `GrantService`, `runCleanup`). The services take a `Clock`, so tests can move time.
 - [src/db/migrations.ts](src/db/migrations.ts): versioned migrations (`PRAGMA user_version`). Never edit a released migration; append a new one.
 
 ### Auth

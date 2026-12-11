@@ -12,6 +12,7 @@ interface ShareRow {
   owner_id: string;
   meta: string | null;
   revision: number;
+  key_revision: number;
   created_at: number;
   updated_at: number;
   ended_at: number | null;
@@ -38,6 +39,7 @@ export interface ShareView {
   status: ShareStatus;
   meta: string | null;
   revision: number;
+  keyRevision: number;
   createdAt: number;
   updatedAt: number;
   endedAt: number | null;
@@ -67,13 +69,18 @@ export interface ReaderView {
   displayName: string | null;
   createdAt: number;
   lastSeenAt: number;
+  /** The friendship a grant reader belongs to; null for invite readers. */
+  friendshipId: string | null;
+  identityId: string | null;
+  keyRevision: number;
+  source: 'invite' | 'grant';
 }
 
 /** What the invite landing page may show. Never contains share content. */
 export type InviteState = 'valid' | 'redeemed' | 'expired' | 'ended' | 'unknown';
 
 const SHARE_SELECT = `
-  SELECT s.id, s.owner_id, s.meta, s.revision, s.created_at, s.updated_at, s.ended_at,
+  SELECT s.id, s.owner_id, s.meta, s.revision, s.key_revision, s.created_at, s.updated_at, s.ended_at,
          o.last_seen_at AS owner_last_seen_at
   FROM shares s JOIN owners o ON o.id = s.owner_id`;
 
@@ -188,6 +195,7 @@ export class ShareService {
       status: this.status(share),
       meta: share.meta,
       revision: share.revision,
+      keyRevision: share.key_revision,
       createdAt: share.created_at,
       updatedAt: share.updated_at,
       endedAt: share.ended_at,
@@ -257,20 +265,27 @@ export class ShareService {
     this.ownedOpenShare(auth, shareId);
     const rows = this.db
       .prepare(
-        `SELECT id, display_name, created_at, last_seen_at FROM readers
-         WHERE share_id = ? ORDER BY created_at`,
+        `SELECT id, display_name, created_at, last_seen_at, friendship_id, identity_id, key_revision
+         FROM readers WHERE share_id = ? ORDER BY created_at, rowid`,
       )
       .all(shareId) as unknown as {
       id: string;
       display_name: string | null;
       created_at: number;
       last_seen_at: number;
+      friendship_id: string | null;
+      identity_id: string | null;
+      key_revision: number;
     }[];
     return rows.map((row) => ({
       readerId: row.id,
       displayName: row.display_name,
       createdAt: row.created_at,
       lastSeenAt: row.last_seen_at,
+      friendshipId: row.friendship_id,
+      identityId: row.identity_id,
+      keyRevision: row.key_revision,
+      source: row.identity_id === null ? 'invite' : 'grant',
     }));
   }
 
@@ -291,12 +306,36 @@ export class ShareService {
   public endShare(shareId: string, now: number): void {
     this.db.prepare('DELETE FROM entries WHERE share_id = ?').run(shareId);
     this.db.prepare('DELETE FROM invites WHERE share_id = ?').run(shareId);
+    this.db.prepare('DELETE FROM grants WHERE share_id = ?').run(shareId);
     this.db.prepare('UPDATE readers SET display_name = NULL WHERE share_id = ?').run(shareId);
     this.db
       .prepare(
         'UPDATE shares SET meta = NULL, ended_at = ?, updated_at = ?, revision = revision + 1 WHERE id = ?',
       )
       .run(now, now, shareId);
+  }
+
+  /**
+   * Like `ownedOpenShare`, with the machine-readable codes of link-less sharing
+   * (`share_not_found`, `share_ended`).
+   */
+  public findOwnedOpenShare(
+    auth: DeviceAuth,
+    shareId: string,
+  ): { id: string; keyRevision: number } {
+    const share = this.findShare(shareId);
+    if (share?.owner_id !== auth.ownerId) throw notFound('Share not found', 'share_not_found');
+    if (share.ended_at !== null) throw gone('Share has ended', 'share_ended');
+    return { id: share.id, keyRevision: share.key_revision };
+  }
+
+  /** A share that exists and has not ended, for redeeming a grant. */
+  public findOpenShare(
+    shareId: string,
+  ): { id: string; keyRevision: number; status: ShareStatus } | undefined {
+    const share = this.findShare(shareId);
+    if (share === undefined || share.ended_at !== null) return undefined;
+    return { id: share.id, keyRevision: share.key_revision, status: this.status(share) };
   }
 
   private status(share: ShareRow): ShareStatus {

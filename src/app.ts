@@ -11,6 +11,7 @@ import { errorHandler } from './middleware/error-handler.js';
 import { apiRateLimit, countedRateLimit, secretRateLimit } from './middleware/rate-limit.js';
 import { buildOpenApiSpec } from './openapi.js';
 import { createFriendsRouter } from './routes/friends.js';
+import { createGrantsRouter } from './routes/grants.js';
 import { createIdentitiesRouter } from './routes/identities.js';
 import { createInvitePageRouter } from './routes/invite-page.js';
 import { createInvitesRouter } from './routes/invites.js';
@@ -20,6 +21,7 @@ import { createSharesRouter, type InviteUrl } from './routes/shares.js';
 import { createSystemRouter } from './routes/system.js';
 import { type TokenAuthenticator, createAuthenticator } from './services/auth.js';
 import { FriendService } from './services/friend-service.js';
+import { GrantService } from './services/grant-service.js';
 import { IdentityService } from './services/identity-service.js';
 import { OwnerService } from './services/owner-service.js';
 import { ShareService } from './services/share-service.js';
@@ -29,6 +31,7 @@ export interface Services {
   shares: ShareService;
   identities: IdentityService;
   friends: FriendService;
+  grants: GrantService;
   /** Resolves any bearer token (device, reader, identity session). */
   auth: TokenAuthenticator;
 }
@@ -36,11 +39,13 @@ export interface Services {
 export function createServices(db: Database, config: Config, clock: Clock = systemClock): Services {
   const owners = new OwnerService(db, clock);
   const identities = new IdentityService(db, clock, config.friends, owners);
+  const shares = new ShareService(db, clock, config.retention);
   return {
     owners,
-    shares: new ShareService(db, clock, config.retention),
+    shares,
     identities,
     friends: new FriendService(db, clock, config.retention, config.friends, identities),
+    grants: new GrantService(db, clock, config.retention, identities, shares),
     auth: createAuthenticator(owners, identities),
   };
 }
@@ -102,6 +107,10 @@ export function createRouters(
         secretLimit,
         requestLimit,
       ),
+    },
+    {
+      prefix: '/api/v1',
+      router: createGrantsRouter(services.auth, services.grants, serverUrl, secretLimit),
     },
   ];
 }

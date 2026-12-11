@@ -38,7 +38,7 @@ const ED25519_LOW_ORDER_Y = new Set<bigint>([
   ),
 ]);
 
-const isSignatureShape = (value: string): boolean => SIGNATURE_PATTERN.test(value);
+export const isSignatureShape = (value: string): boolean => SIGNATURE_PATTERN.test(value);
 
 /** Decodes a 32-byte public key in canonical base64url; undefined if it is anything else. */
 export function decodeKey(value: string): Buffer | undefined {
@@ -151,3 +151,31 @@ export const endorsementMessage = (
   endorserFingerprint: string,
   endorsedFingerprint: string,
 ): string => message('endorse', serverUrl, endorserFingerprint, endorsedFingerprint);
+
+/** Signed by the sharer's device over a sealed grant (spec 3.4). */
+export const grantSignatureMessage = (
+  serverUrl: string,
+  shareId: string,
+  keyRevision: number,
+  senderFingerprint: string,
+  recipientFingerprint: string,
+  grant: string,
+): string =>
+  message(
+    'grant-sig',
+    serverUrl,
+    shareId,
+    String(keyRevision),
+    senderFingerprint,
+    recipientFingerprint,
+    grant,
+  );
+
+const GRANT_PATTERN = /^g1\.[A-Za-z0-9_-]{123}$/;
+
+/** True if the string is a grant of the form `g1.` + base64url of exactly 92 bytes (spec 3.3). */
+export function isGrantShape(grant: string): boolean {
+  if (!GRANT_PATTERN.test(grant)) return false;
+  const raw = Buffer.from(grant.slice(3), 'base64url');
+  return raw.length === 92 && raw.toString('base64url') === grant.slice(3);
+}

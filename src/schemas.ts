@@ -197,6 +197,10 @@ export const shareSchema = z
     meta: z.string().nullable().meta({ description: 'Encrypted master data; null once ended' }),
     entries: z.array(entrySchema),
     revision: z.number().int().meta({ description: 'Current revision; use as next `since`' }),
+    keyRevision: z.number().int().min(1).meta({
+      description:
+        'Revision of the share key (1 until the owner rotates it). A reader whose own key revision is older gets `409 key_rotated` instead of data.',
+    }),
     createdAt: timestamp,
     updatedAt: timestamp,
     endedAt: timestamp.nullable(),
@@ -218,6 +222,7 @@ export const shareSchema = z
           },
         ],
         revision: 7,
+        keyRevision: 1,
         createdAt: '2026-11-01T08:00:00.000Z',
         updatedAt: '2026-11-24T19:30:01.000Z',
         endedAt: null,
@@ -282,6 +287,16 @@ export const readersSchema = z
         displayName: z.string().nullable(),
         createdAt: timestamp,
         lastSeenAt: timestamp,
+        friendshipId: uuidV4.nullable().meta({
+          description: 'Friendship the reader was granted through; `null` for invite readers',
+        }),
+        identityId: uuidV4.nullable().meta({
+          description: 'Device identity of the reader; `null` for invite readers',
+        }),
+        keyRevision: z.number().int().min(1).meta({
+          description: 'Share key revision the reader token belongs to',
+        }),
+        source: z.enum(['invite', 'grant']),
       }),
     ),
   })
@@ -294,6 +309,10 @@ export const readersSchema = z
             displayName: 'Anna',
             createdAt: '2026-11-20T18:00:00.000Z',
             lastSeenAt: '2026-11-24T07:12:00.000Z',
+            friendshipId: null,
+            identityId: null,
+            keyRevision: 1,
+            source: 'invite',
           },
         ],
       },
@@ -735,6 +754,162 @@ export const friendshipSchema = z
             },
           ],
         },
+      },
+    ],
+  });
+
+// --- grants and inbox (docs/link-less-sharing.md sections 6 and 9.4) ---
+
+const EXAMPLE_PEER_IDENTITY_ID = '8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d';
+const EXAMPLE_GRANT_ID = '3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f';
+const EXAMPLE_GRANT = `g1.${'A'.repeat(123)}`;
+
+const grantField = z.string().max(256).meta({
+  description:
+    'Sealed share key: `g1.` + base64url (no padding) of ephemeral public key, nonce, ciphertext and tag, 92 bytes, 126 characters (spec 3.3)',
+});
+
+export const createGrantsSchema = z
+  .object({
+    shareId: uuidV4,
+    keyRevision: z.number().int().min(1).meta({
+      description: 'Key revision the grants seal. Must equal the current revision of the share.',
+    }),
+    senderIdentityId: uuidV4.meta({
+      description:
+        'Device identity of the sharer that sealed and signed the grants. It must be a device of a person in the friendship and bound to the owner of the device token.',
+    }),
+    grants: z
+      .array(
+        z.object({
+          identityId: uuidV4.meta({ description: 'Active device of the friend (the recipient)' }),
+          grant: grantField,
+          signature: z.string().max(256).meta({
+            description: 'Detached Ed25519 signature of the sender over the grant (spec 3.4)',
+          }),
+        }),
+      )
+      .min(1)
+      .max(10)
+      .refine((grants) => new Set(grants.map((g) => g.identityId)).size === grants.length, {
+        message: 'each recipient device may appear only once',
+      }),
+  })
+  .meta({
+    examples: [
+      {
+        shareId: EXAMPLE_SHARE_ID,
+        keyRevision: 1,
+        senderIdentityId: EXAMPLE_IDENTITY_ID,
+        grants: [
+          {
+            identityId: EXAMPLE_PEER_IDENTITY_ID,
+            grant: EXAMPLE_GRANT,
+            signature: EXAMPLE_SIGNATURE,
+          },
+        ],
+      },
+    ],
+  });
+
+export const grantsCreatedSchema = z
+  .object({
+    grants: z.array(z.object({ grantId: uuidV4, identityId: uuidV4, expiresAt: timestamp })),
+  })
+  .meta({
+    examples: [
+      {
+        grants: [
+          {
+            grantId: EXAMPLE_GRANT_ID,
+            identityId: EXAMPLE_PEER_IDENTITY_ID,
+            expiresAt: '2027-03-01T10:00:00.000Z',
+          },
+        ],
+      },
+    ],
+  });
+
+export const shareGrantsSchema = z
+  .object({
+    grants: z.array(
+      z.object({
+        grantId: uuidV4,
+        friendshipId: uuidV4,
+        identityId: uuidV4,
+        keyRevision: z.number().int().min(1),
+        createdAt: timestamp,
+        expiresAt: timestamp,
+      }),
+    ),
+  })
+  .meta({
+    examples: [
+      {
+        grants: [
+          {
+            grantId: EXAMPLE_GRANT_ID,
+            friendshipId: EXAMPLE_FRIENDSHIP_ID,
+            identityId: EXAMPLE_PEER_IDENTITY_ID,
+            keyRevision: 1,
+            createdAt: '2026-12-01T10:00:00.000Z',
+            expiresAt: '2027-03-01T10:00:00.000Z',
+          },
+        ],
+      },
+    ],
+  });
+
+export const inboxSchema = z
+  .object({
+    items: z.array(
+      z.object({
+        grantId: uuidV4,
+        friendshipId: uuidV4,
+        shareId: uuidV4,
+        keyRevision: z.number().int().min(1),
+        grant: grantField,
+        senderIdentityId: uuidV4,
+        senderSignature: signature,
+        createdAt: timestamp,
+        expiresAt: timestamp,
+      }),
+    ),
+  })
+  .meta({
+    examples: [
+      {
+        items: [
+          {
+            grantId: EXAMPLE_GRANT_ID,
+            friendshipId: EXAMPLE_FRIENDSHIP_ID,
+            shareId: EXAMPLE_SHARE_ID,
+            keyRevision: 1,
+            grant: EXAMPLE_GRANT,
+            senderIdentityId: EXAMPLE_IDENTITY_ID,
+            senderSignature: EXAMPLE_SIGNATURE,
+            createdAt: '2026-12-01T10:00:00.000Z',
+            expiresAt: '2027-03-01T10:00:00.000Z',
+          },
+        ],
+      },
+    ],
+  });
+
+export const grantRedeemedSchema = redeemedSchema
+  .extend({
+    keyRevision: z.number().int().min(1).meta({
+      description: 'Key revision of the share the reader token was issued for',
+    }),
+  })
+  .meta({
+    examples: [
+      {
+        shareId: EXAMPLE_SHARE_ID,
+        readerId: EXAMPLE_READER_ID,
+        readerToken: 'rt_0hX9cQm3T1yV7b…',
+        keyRevision: 1,
+        status: 'active',
       },
     ],
   });

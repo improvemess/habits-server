@@ -18,7 +18,10 @@ export function endFriendship(
        WHERE id = ? AND state = 'active'`,
     )
     .run(reason, now, friendshipId);
-  return result.changes > 0;
+  if (result.changes === 0) return false;
+  // grants between the two persons must not be redeemable any more
+  db.prepare('DELETE FROM grants WHERE friendship_id = ?').run(friendshipId);
+  return true;
 }
 
 /** Ends every active friendship of a person, e.g. when its last device is gone. */

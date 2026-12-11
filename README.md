@@ -83,6 +83,7 @@ All settings are environment variables; see [.env.example](.env.example).
 | `MAX_FRIEND_CODES_PER_IDENTITY` | `5` | Open (unused, unexpired) friend codes per identity |
 | `MAX_PENDING_REQUESTS` | `20` | Pending incoming friend requests per person |
 | `MAX_FRIENDS_PER_PERSON` | `200` | Active friendships per person |
+| `GRANT_RETENTION_DAYS` | `90` | How long a sealed grant waits in the inbox of a friend's device |
 | `RATE_LIMIT_FRIEND_REQUESTS` | `10` | Friend requests per 15 minutes and IP (every request counts) |
 | `CLEANUP_INTERVAL_HOURS` | `24` | How often the cleanup job runs (also once at start) |
 
@@ -107,7 +108,7 @@ Link-less sharing (see the [spec](docs/link-less-sharing.md#11-retention-and-con
 | Friend code not used | Expires after **24 hours** (the issuer may ask for up to 168 hours), deleted a day later | `FRIEND_CODE_TTL_HOURS=24` |
 | Friend request pending | Expires after **7 days**; decided and expired requests stay visible for **30 days** | `FRIEND_REQUEST_TTL_DAYS=7`, `TOMBSTONE_RETENTION_DAYS=30` |
 | Ended friendship | Tombstone for **30 days**, so both persons see what happened | `TOMBSTONE_RETENTION_DAYS=30` |
-| *Planned:* Grant not redeemed | Deleted after **90 days** | `GRANT_RETENTION_DAYS=90` |
+| Grant not redeemed | Expires after **90 days** (long enough for recipients that fetch their inbox rarely), deleted a day later; a redeemed grant keeps only an empty marker for **30 days** | `GRANT_RETENTION_DAYS=90`, `TOMBSTONE_RETENTION_DAYS=30` |
 | *Planned:* Identity key not used | Expires after **12 months**, with its friendships and grants | `IDENTITY_RETENTION_DAYS=365` |
 
 A share whose owner disappears becomes a tombstone first, so friends see "ended" for another 30 days before it goes.

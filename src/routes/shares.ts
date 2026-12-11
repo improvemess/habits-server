@@ -181,6 +181,7 @@ function shareJson(share: ShareView): Record<string, unknown> {
     meta: share.meta,
     entries: share.entries.map((entry) => ({ ...entry, updatedAt: iso(entry.updatedAt) })),
     revision: share.revision,
+    keyRevision: share.keyRevision,
     createdAt: iso(share.createdAt),
     updatedAt: iso(share.updatedAt),
     endedAt: share.endedAt === null ? null : iso(share.endedAt),
@@ -244,6 +245,10 @@ export function createSharesRouter(
         displayName: reader.displayName,
         createdAt: iso(reader.createdAt),
         lastSeenAt: iso(reader.lastSeenAt),
+        friendshipId: reader.friendshipId,
+        identityId: reader.identityId,
+        keyRevision: reader.keyRevision,
+        source: reader.source,
       })),
     });
   });
