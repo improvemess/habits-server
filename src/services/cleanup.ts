@@ -6,12 +6,17 @@ import { type ShareService } from './share-service.js';
 /** Grace period before an owner without devices and shares is removed. */
 const OWNER_GRACE_MS = 24 * 60 * 60 * 1000;
 
+/** How long an expired session still answers `session_expired` before it is forgotten. */
+const SESSION_GRACE_MS = 24 * 60 * 60 * 1000;
+
 export interface CleanupResult {
   tombstonesDeleted: number;
   sharesEnded: number;
   readersDeleted: number;
   invitesDeleted: number;
   devicesDeleted: number;
+  challengesDeleted: number;
+  sessionsDeleted: number;
   ownersDeleted: number;
 }
 
@@ -25,6 +30,8 @@ export interface CleanupResult {
  * - invites past their expiry: deleted
  * - device tokens not used for `device`: deleted
  * - owners with neither devices nor shares: deleted
+ * - login challenges past their expiry: deleted; identity sessions a day after their expiry
+ *   (until then an expired session answers `session_expired`)
  */
 export function runCleanup(
   db: Database,
@@ -51,6 +58,10 @@ export function runCleanup(
     const devices = db
       .prepare('DELETE FROM devices WHERE last_seen_at <= ?')
       .run(now - retention.device);
+    const challenges = db.prepare('DELETE FROM challenges WHERE expires_at <= ?').run(now);
+    const sessions = db
+      .prepare('DELETE FROM sessions WHERE expires_at <= ?')
+      .run(now - SESSION_GRACE_MS);
     const owners = db
       .prepare(
         `DELETE FROM owners
@@ -66,6 +77,8 @@ export function runCleanup(
       readersDeleted: Number(readers.changes),
       invitesDeleted: Number(invites.changes),
       devicesDeleted: Number(devices.changes),
+      challengesDeleted: Number(challenges.changes),
+      sessionsDeleted: Number(sessions.changes),
       ownersDeleted: Number(owners.changes),
     };
   });

@@ -6,6 +6,9 @@ import { discoverySchema, healthSchema, versionSchema } from '../schemas.js';
 
 const API_VERSIONS = ['v1'];
 
+/** Optional features apps can detect (spec: docs/link-less-sharing.md section 9.1). */
+const FEATURES = ['friends-v1'];
+
 /** Discovery path the app checks before it uses a server. */
 const DISCOVERY_PATH = '/.well-known/improvemess-habits-server';
 
@@ -101,11 +104,13 @@ export function createSystemRouter(spec: OpenAPIV3_1.Document, basePath: string)
     res.json({ version: appVersion() });
   });
 
-  const discovery = (_req: Request, res: Response): void => {
+  router.get(DISCOVERY_PATH, (_req: Request, res: Response) => {
+    res.json({ apiVersions: API_VERSIONS, version: appVersion(), features: FEATURES });
+  });
+  // The legacy alias answers exactly as before: older apps never ask for features.
+  router.get(LEGACY_DISCOVERY_PATH, (_req: Request, res: Response) => {
     res.json({ apiVersions: API_VERSIONS, version: appVersion() });
-  };
-  router.get(DISCOVERY_PATH, discovery);
-  router.get(LEGACY_DISCOVERY_PATH, discovery);
+  });
 
   return router;
 }

@@ -1,6 +1,6 @@
 # Link-less sharing with sealed key grants
 
-Status: **specification, nothing implemented yet.** Issue:
+Status: **specification; implementation in progress (see section 16).** Issue:
 [habits-server#25](https://github.com/improvemess/habits-server/issues/25), friends link:
 [#30](https://github.com/improvemess/habits-server/issues/30). Implementation issues that build
 against this document: [#26](https://github.com/improvemess/habits-server/issues/26) (identities),
@@ -1079,3 +1079,22 @@ No point of the proposal was found technically unsound.
   #22 (inbox, redeem, session helpers), #23 (revoked, rotated), #24 (`parseFriendLink` for all three
   forms). All must pass the vectors.
 - **Habits app and MCP server:** key storage, pinning UI, friends link handling, inbox sync, vault v2.
+
+## 16. Implementation notes (decisions taken while implementing habits-server)
+
+Where the implementation had to choose, the smallest sensible decision was taken and is recorded
+here. This section is part of the specification.
+
+| Topic | Decision |
+| --- | --- |
+| `PUBLIC_URL` | Not enforced at startup (invite-only servers and every existing deployment have none). When it is empty, `{serverBaseUrl}` is derived from the request (`protocol://host` plus `BASE_PATH`, normalized as in 3.1), which is only correct behind a proxy that passes the right host and `TRUST_PROXY`. The server logs a warning at startup when `PUBLIC_URL` is empty. Operators of public servers **must** set it |
+| Legacy discovery alias | `GET /.well-known/uhabits-server` answers exactly as before and has no `features`; only the new path gains `features: ["friends-v1"]` ("the legacy alias is untouched", 9.1) |
+| Endorsement failures | Every endorsement failure (unknown or removed endorser, endorser of another person, wrong signature) answers `400 endorsement_invalid`, never `signature_invalid`, so a client can tell a bad endorsement from a bad registration proof. The unknown endorser is not told apart from a wrong signature, so an anonymous caller cannot probe identity ids |
+| Check order of `POST /identities` | key shape and low-order check (`invalid_public_key`), registration proof (`signature_invalid`), `identity_exists`, then the endorsement and device limit, then the device token (`401` without code when unknown) |
+| Low-order keys | X25519: a key is low-order if a Diffie-Hellman with a fixed private key yields all zeros (clamping makes this exact for the points of order dividing 8). Ed25519: the y coordinates of the points of order 1, 2, 4 and 8, or a key OpenSSL cannot import |
+| Owner binding of a person | Stored on every device row of the person and kept equal. `PUT /identities/self/owner` for another owner than the bound one, and an endorsed registration that brings the device token of another owner, answer `409 owner_not_bound`. Binding the same owner again is a no-op. Several persons may be bound to the same owner |
+| Removed devices | `DELETE /identities/{id}` deletes sessions and challenges and marks the row expired (`state: expired` in `GET /identities`); the public keys stay because friends may need the root key and endorsement chain. A removed or expired identity answers `410 identity_expired` on challenge requests; deleting it again is a no-op `204` |
+| Order of devices | Devices are listed in registration order, so the root is always first |
+| Failed-attempt limit | `RATE_LIMIT_SECRETS` counts the failed requests of `POST /identities/challenges` and `/sessions` (every non-2xx answer); registrations count every request against `RATE_LIMIT_IDENTITIES` |
+| Expired sessions | An expired session token answers `401 session_expired` until the cleanup job forgets it one day after its expiry; afterwards the token is unknown (`401` without code) |
+

@@ -2,7 +2,7 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import { authenticate, getReaderAuth } from '../middleware/auth.js';
 import { mergePaths, operation } from '../openapi/operation.js';
 import { redeemSchema, redeemedSchema } from '../schemas.js';
-import { type OwnerService } from '../services/owner-service.js';
+import { type TokenAuthenticator } from '../services/auth.js';
 import { type ShareService } from '../services/share-service.js';
 import { parse } from '../validation.js';
 
@@ -46,7 +46,7 @@ export const openApiPaths = mergePaths(
 );
 
 export function createInvitesRouter(
-  owners: OwnerService,
+  auth: TokenAuthenticator,
   shares: ShareService,
   secretLimit: RequestHandler,
 ): Router {
@@ -60,7 +60,7 @@ export function createInvitesRouter(
 
   router.delete(
     '/subscriptions/self',
-    authenticate(owners, 'reader'),
+    authenticate(auth, 'reader'),
     (_req: Request, res: Response) => {
       shares.unsubscribe(getReaderAuth(res));
       res.status(204).end();

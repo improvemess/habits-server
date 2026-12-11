@@ -97,10 +97,11 @@ describe('OpenAPI contract', () => {
     }
   });
 
-  it('declares both token schemes', async () => {
+  it('declares all token schemes', async () => {
     const spec = await fetchSpec();
     expect(Object.keys(spec.components?.securitySchemes ?? {}).sort()).toEqual([
       'DeviceToken',
+      'IdentitySession',
       'ReaderToken',
     ]);
     expect(spec.info.description).toContain('End-to-end encryption');

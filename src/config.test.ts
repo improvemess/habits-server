@@ -19,6 +19,17 @@ describe('loadConfig', () => {
     expect(config.trustProxy).toBe(false);
   });
 
+  it('uses the spec defaults for identities', () => {
+    const config = loadConfig({});
+    expect(config.friends).toEqual({
+      challengeTtl: 120_000,
+      sessionTtl: 15 * 60_000,
+      maxDevicesPerPerson: 10,
+    });
+    expect(config.rateLimit.identities).toBe(10);
+    expect(loadConfig({ SESSION_TTL_MINUTES: '5' }).friends.sessionTtl).toBe(5 * 60_000);
+  });
+
   it('reads overrides', () => {
     const config = loadConfig({
       PORT: '8080',

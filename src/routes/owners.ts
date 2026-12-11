@@ -9,6 +9,7 @@ import {
   ownerSchema,
   registerDeviceSchema,
 } from '../schemas.js';
+import { type TokenAuthenticator } from '../services/auth.js';
 import { type OwnerService } from '../services/owner-service.js';
 import { parse } from '../validation.js';
 
@@ -89,9 +90,13 @@ export const openApiPaths = mergePaths(
   }),
 );
 
-export function createOwnersRouter(owners: OwnerService, secretLimit: RequestHandler): Router {
+export function createOwnersRouter(
+  auth: TokenAuthenticator,
+  owners: OwnerService,
+  secretLimit: RequestHandler,
+): Router {
   const router = Router();
-  const deviceAuth = authenticate(owners, 'device');
+  const deviceAuth = authenticate(auth, 'device');
 
   router.post('/owners', secretLimit, (req: Request, res: Response) => {
     const body = parse(createOwnerSchema, req.body);
