@@ -1,3 +1,9 @@
+## [1.4.0](https://github.com/improvemess/habits-server/compare/v1.3.0...v1.4.0) (2026-12-11)
+
+### Features
+
+* friend codes, requests and friendships ([#34](https://github.com/improvemess/habits-server/issues/34)) ([8133e54](https://github.com/improvemess/habits-server/commit/8133e5451b337bac6541bd55deeeb48881a47f19))
+
 ## [1.3.0](https://github.com/improvemess/habits-server/compare/v1.2.0...v1.3.0) (2026-12-11)
 
 ### Features
