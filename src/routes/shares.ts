@@ -6,6 +6,8 @@ import {
   ENTRIES_PER_BATCH,
   createdShareSchema,
   inviteSchema,
+  keyRotatedSchema,
+  keyRotationSchema,
   metaSchema,
   putEntriesResultSchema,
   putEntriesSchema,
@@ -28,7 +30,7 @@ const writeErrors = {
   410: 'Share has ended',
 } as const;
 
-export const openApiPaths = mergePaths(
+const shareOperations = mergePaths(
   operation({
     method: 'post',
     path: '/api/v1/shares',
@@ -54,7 +56,9 @@ export const openApiPaths = mergePaths(
       'response and passes it as `since` next time to get only what changed. Entries are',
       'returned in their latest state per day. Once ended, `status` is `ended`, `meta` is',
       '`null` and `entries` is empty; after the tombstone is cleaned up (30 days) the share',
-      'answers 404 and reader tokens stop working.',
+      'answers 404 and reader tokens stop working. A reader token whose access was removed',
+      'answers `401 access_revoked`; one issued for an older key revision answers',
+      '`409 key_rotated` and receives no ciphertext until the sharer grants the new key.',
     ].join(' '),
     auth: 'deviceOrReader',
     pathParams: shareIdParam,
@@ -62,8 +66,9 @@ export const openApiPaths = mergePaths(
     responses: { 200: { description: 'Share', schema: shareSchema } },
     errors: {
       400: 'Invalid `since`',
-      401: 'Missing or invalid token',
+      401: 'Missing or invalid token, or the access of this reader was removed (`access_revoked`)',
       404: 'Share not found or not accessible with this token',
+      409: 'The share key was rotated and this reader still holds an older revision (`key_rotated`)',
     },
   }),
   operation({
@@ -160,7 +165,11 @@ export const openApiPaths = mergePaths(
     path: '/api/v1/shares/{shareId}/readers/{readerId}',
     tag: TAG,
     summary: 'Remove a reader',
-    description: 'Removes a friend from the share; their reader token stops working.',
+    description: [
+      'Removes a friend from the share. The reader token stops working at once and answers',
+      '`401 access_revoked` until the tombstone is cleaned up (30 days), afterwards it is simply',
+      'unknown. Applies to readers of invites and of grants.',
+    ].join(' '),
     auth: 'device',
     pathParams: { ...shareIdParam, readerId: 'Reader to remove' },
     responses: { 204: { description: 'Reader removed' } },
@@ -172,6 +181,64 @@ export const openApiPaths = mergePaths(
     },
   }),
 );
+
+const revokeAndRotateErrors = {
+  401: writeErrors[401],
+  403: writeErrors[403],
+  410: 'Share has ended (`share_ended`)',
+} as const;
+
+const keyOperations = mergePaths(
+  operation({
+    method: 'delete',
+    path: '/api/v1/shares/{shareId}/friends/{friendshipId}',
+    tag: TAG,
+    summary: 'Remove the access of a friend to one share',
+    description: [
+      'Deletes the pending grants of the friend for this share and revokes every reader token',
+      'the friend holds for it; the tokens answer `401 access_revoked`. This stops **new data**.',
+      'It cannot take back what the friend already decrypted, and the friend keeps the old share',
+      'key: use `POST /shares/{shareId}/key-rotation` for real exclusion. Nothing happens to the',
+      'friendship or to other shares. Calling it again is harmless.',
+    ].join(' '),
+    auth: 'device',
+    pathParams: { ...shareIdParam, friendshipId: 'Friendship with the friend' },
+    responses: { 204: { description: 'Access removed' } },
+    errors: {
+      ...revokeAndRotateErrors,
+      404: 'Unknown share (`share_not_found`) or friendship (`friendship_not_found`)',
+      409: 'The owner of the device token is not part of the friendship (`owner_not_bound`)',
+    },
+  }),
+  operation({
+    method: 'post',
+    path: '/api/v1/shares/{shareId}/key-rotation',
+    tag: TAG,
+    summary: 'Rotate the share key',
+    description: [
+      'Starts key revision `keyRevision` (current plus one): replaces `meta`, **deletes all',
+      'entries** and increments the sync revision. From then on every reader token of an older',
+      'revision (invite readers included) gets `409 key_rotated` instead of data. Pending grants',
+      'of older revisions stay until a newer grant replaces them or a redeem attempt answers',
+      '`key_rotated`. The app then uploads the entries again with the new key',
+      '(`PUT /shares/{shareId}/entries`) and posts grants of the new revision to the remaining',
+      'friends. Friends removed before the rotation have no reader and get no new grant, so they',
+      'stay excluded.',
+    ].join(' '),
+    auth: 'device',
+    pathParams: shareIdParam,
+    body: keyRotationSchema,
+    responses: { 200: { description: 'Key rotated', schema: keyRotatedSchema } },
+    errors: {
+      ...revokeAndRotateErrors,
+      400: 'Invalid request body',
+      404: 'Share not found or owned by someone else (`share_not_found`)',
+      409: 'The key revision is not the current one plus one (`key_revision_conflict`)',
+    },
+  }),
+);
+
+export const openApiPaths = mergePaths(shareOperations, keyOperations);
 
 function shareJson(share: ShareView): Record<string, unknown> {
   return {
@@ -235,6 +302,20 @@ export function createSharesRouter(
       url: inviteUrl(req, invite.code),
       expiresAt: iso(invite.expiresAt),
     });
+  });
+
+  router.delete(
+    '/shares/:shareId/friends/:friendshipId',
+    deviceAuth,
+    (req: Request, res: Response) => {
+      shares.revokeFriend(getDeviceAuth(res), shareId(req), String(req.params['friendshipId']));
+      res.status(204).end();
+    },
+  );
+
+  router.post('/shares/:shareId/key-rotation', deviceAuth, (req: Request, res: Response) => {
+    const body = parse(keyRotationSchema, req.body);
+    res.json(shares.rotateKey(getDeviceAuth(res), shareId(req), body.keyRevision, body.meta));
   });
 
   router.get('/shares/:shareId/readers', deviceAuth, (req: Request, res: Response) => {

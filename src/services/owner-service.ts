@@ -19,6 +19,8 @@ interface DeviceRow {
 interface ReaderRow {
   id: string;
   share_id: string;
+  key_revision: number;
+  revoked_at: number | null;
 }
 
 export interface CreatedOwner {
@@ -130,11 +132,19 @@ export class OwnerService {
     }
     if (token.startsWith(READER_TOKEN_PREFIX)) {
       const reader = this.db
-        .prepare('SELECT id, share_id FROM readers WHERE token_hash = ?')
+        .prepare('SELECT id, share_id, key_revision, revoked_at FROM readers WHERE token_hash = ?')
         .get(hashSecret(token)) as ReaderRow | undefined;
       if (reader === undefined) return undefined;
+      if (reader.revoked_at !== null) {
+        throw unauthorized('Access to this share was removed', 'access_revoked');
+      }
       this.db.prepare('UPDATE readers SET last_seen_at = ? WHERE id = ?').run(now, reader.id);
-      return { kind: 'reader', readerId: reader.id, shareId: reader.share_id };
+      return {
+        kind: 'reader',
+        readerId: reader.id,
+        shareId: reader.share_id,
+        keyRevision: reader.key_revision,
+      };
     }
     return undefined;
   }

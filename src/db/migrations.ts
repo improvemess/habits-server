@@ -196,4 +196,11 @@ export const migrations: readonly string[] = [
   CREATE INDEX grants_friendship ON grants(friendship_id);
   CREATE INDEX grants_expires ON grants(expires_at);
   `,
+  // Revocation (docs/link-less-sharing.md 7.1 and 9.6): a revoked reader keeps only its
+  // token hash and the reason, so that its token answers `access_revoked`.
+  `
+  ALTER TABLE readers ADD COLUMN revoked_at INTEGER;
+  ALTER TABLE readers ADD COLUMN revoked_reason TEXT;
+  CREATE INDEX readers_revoked ON readers(revoked_at);
+  `,
 ];

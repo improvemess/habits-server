@@ -12,6 +12,8 @@ export interface ReaderAuth {
   kind: 'reader';
   readerId: string;
   shareId: string;
+  /** Share key revision the token was issued for. */
+  keyRevision: number;
 }
 
 /** A device identity, authenticated with a session token (`it_…`) from a challenge signature. */

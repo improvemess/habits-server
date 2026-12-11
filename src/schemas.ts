@@ -135,6 +135,28 @@ export const metaSchema = z
   })
   .meta({ examples: [{ meta: EXAMPLE_CIPHERTEXT }] });
 
+export const keyRotationSchema = z
+  .object({
+    keyRevision: z.number().int().min(2).meta({
+      description: 'The new key revision. Must be the current revision plus one.',
+    }),
+    meta: ciphertext(META_MAX).meta({
+      description:
+        'The master data encrypted with the **new** share key, `v1.` + base64url. It replaces the stored one.',
+    }),
+  })
+  .meta({ examples: [{ keyRevision: 2, meta: EXAMPLE_CIPHERTEXT }] });
+
+export const keyRotatedSchema = z
+  .object({
+    keyRevision: z.number().int(),
+    revision: z.number().int().meta({
+      description:
+        'Sync revision after the rotation. All entries are deleted; readers must read from `since=0` again.',
+    }),
+  })
+  .meta({ examples: [{ keyRevision: 2, revision: 41 }] });
+
 export const createdShareSchema = z
   .object({ shareId: uuidV4, status: shareStatusSchema, revision: z.number().int() })
   .meta({ examples: [{ shareId: EXAMPLE_SHARE_ID, status: 'active', revision: 1 }] });

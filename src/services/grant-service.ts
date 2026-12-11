@@ -11,6 +11,7 @@ import { type Database, transaction } from '../db/database.js';
 import { HttpError, badRequest, conflict, gone, notFound, unauthorized } from '../errors.js';
 import { READER_TOKEN_PREFIX, hashSecret, newToken } from '../secrets.js';
 import { type DeviceAuth, type IdentityAuth } from './auth.js';
+import { revokeReaders } from './friend-lifecycle.js';
 import { type FriendshipRow } from './friend-service.js';
 import { type IdentityService } from './identity-service.js';
 import { type ShareService } from './share-service.js';
@@ -251,9 +252,13 @@ export class GrantService {
         (friendship.person_a === auth.personId ? friendship.name_a : friendship.name_b);
       const readerId = randomUUID();
       const readerToken = newToken(READER_TOKEN_PREFIX);
-      this.db
-        .prepare('DELETE FROM readers WHERE share_id = ? AND identity_id = ?')
-        .run(share.id, auth.identityId);
+      // a re-grant replaces the reader token of the device; the old one answers `access_revoked`
+      revokeReaders(
+        this.db,
+        { column: 'identity_id', value: auth.identityId, shareId: share.id },
+        'regranted',
+        now,
+      );
       this.db
         .prepare(
           `INSERT INTO readers (id, share_id, token_hash, display_name, created_at, last_seen_at,
