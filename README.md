@@ -17,6 +17,7 @@ The API is documented with OpenAPI 3.1: interactive at `/docs`, raw at `/openapi
 2. It creates a share (`POST /api/v1/shares`) and uploads entries (`PUT /api/v1/shares/{shareId}/entries`; last writer wins per day by `updatedAt`).
 3. It creates an invite (`POST /api/v1/shares/{shareId}/invites`) and sends the friend `https://<server-base>/invite/<code>#k=<share-key>&v=1`.
 4. The friend's app redeems the invite (`POST /api/v1/invites/{code}/redeem`) and receives a reader token.
+5. It reads incrementally with `GET /api/v1/shares/{shareId}?since=<revision>`.
 
 An invite can be redeemed **exactly once** and expires after `INVITE_TTL_DAYS` (7 days by default). A failed redemption carries a machine-readable `code` next to `error`, so clients can tell the user what to do (usually: ask the sharer for a new invite):
 
@@ -26,7 +27,6 @@ An invite can be redeemed **exactly once** and expires after `INVITE_TTL_DAYS` (
 | 410 | `invite_already_redeemed` | The invite was used already |
 | 410 | `invite_expired` | The invite is older than `INVITE_TTL_DAYS` |
 | 410 | `share_ended` | The owner ended the share |
-5. It reads incrementally with `GET /api/v1/shares/{shareId}?since=<revision>`.
 
 Opened in a browser, `/invite/<code>` shows a landing page with no share content. The page offers an "open in app" link on the custom scheme `uhabits://invite?server=…&code=…&k=…&v=1`. That is still the scheme of app versions before the rename; it switches to `improvemess-habits://` once the app supports it (improvemess/habits-share-server#6).
 
