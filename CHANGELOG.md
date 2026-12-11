@@ -1,3 +1,9 @@
+## [1.3.0](https://github.com/improvemess/habits-server/compare/v1.2.0...v1.3.0) (2026-12-11)
+
+### Features
+
+* identities with challenge-signature authentication ([#33](https://github.com/improvemess/habits-server/issues/33)) ([ab1d03d](https://github.com/improvemess/habits-server/commit/ab1d03df450fbcb7aebf6d483268143a5daab1c2))
+
 ## [1.2.0](https://github.com/improvemess/habits-server/compare/v1.1.0...v1.2.0) (2026-12-11)
 
 ### Features
