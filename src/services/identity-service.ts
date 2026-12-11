@@ -14,7 +14,7 @@ import {
 import { type Database, transaction } from '../db/database.js';
 import { type HttpError, badRequest, conflict, gone, notFound, unauthorized } from '../errors.js';
 import { SESSION_TOKEN_PREFIX, hashSecret, newToken } from '../secrets.js';
-import { cancelPendingRequestsOfPerson, endFriendshipsOfPerson } from './friend-lifecycle.js';
+import { expireIdentity } from './friend-lifecycle.js';
 import { type IdentityAuth, type TokenAuthenticator } from './auth.js';
 import { type OwnerService } from './owner-service.js';
 
@@ -280,7 +280,7 @@ export class IdentityService implements TokenAuthenticator {
         throw notFound('Identity not found', 'identity_not_found');
       }
       if (identity.expired_at !== null) return;
-      this.expireIdentity(identity.id, this.clock());
+      expireIdentity(this.db, identity.id, this.clock());
     });
   }
 
@@ -306,25 +306,6 @@ export class IdentityService implements TokenAuthenticator {
   public findActive(identityId: string): IdentityRow | undefined {
     const identity = this.findIdentity(identityId);
     return identity?.expired_at === null ? identity : undefined;
-  }
-
-  /** Marks an identity expired and drops everything that only makes sense while it is active. */
-  public expireIdentity(identityId: string, now: number): void {
-    this.db.prepare('UPDATE identities SET expired_at = ? WHERE id = ?').run(now, identityId);
-    this.db.prepare('DELETE FROM sessions WHERE identity_id = ?').run(identityId);
-    this.db.prepare('DELETE FROM challenges WHERE identity_id = ?').run(identityId);
-    this.db.prepare('DELETE FROM friend_codes WHERE identity_id = ?').run(identityId);
-    this.db.prepare('DELETE FROM grants WHERE recipient_identity_id = ?').run(identityId);
-    const identity = this.findIdentity(identityId);
-    if (identity === undefined) return;
-    const active = this.db
-      .prepare('SELECT 1 FROM identities WHERE person_id = ? AND expired_at IS NULL')
-      .get(identity.person_id);
-    if (active === undefined) {
-      // the last device is gone: the person can neither confirm nor receive anything
-      endFriendshipsOfPerson(this.db, identity.person_id, 'identity_expired', now);
-      cancelPendingRequestsOfPerson(this.db, identity.person_id, now);
-    }
   }
 
   private setPersonOwner(personId: string, ownerId: string): void {

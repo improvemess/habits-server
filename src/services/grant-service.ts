@@ -117,7 +117,12 @@ export class GrantService {
         throw conflict('The sending identity is not bound to this owner', 'owner_not_bound');
       }
       const friendship = this.friendshipOf(friendshipId, sender.person_id);
-      if (friendship.state === 'ended') throw gone('This friendship has ended', 'friendship_ended');
+      if (friendship.state === 'ended') {
+        // the friend has no active device left: tell the sharer that the identity is gone
+        throw friendship.ended_reason === 'identity_expired'
+          ? identityExpired()
+          : gone('This friendship has ended', 'friendship_ended');
+      }
       if (input.keyRevision !== share.keyRevision) {
         throw conflict('The key revision is not the current one', 'key_revision_conflict');
       }

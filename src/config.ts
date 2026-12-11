@@ -48,6 +48,7 @@ const envSchema = z.object({
   FRIEND_CODE_TTL_HOURS: z.coerce.number().positive().max(168).default(24),
   FRIEND_REQUEST_TTL_DAYS: days(7),
   GRANT_RETENTION_DAYS: days(90),
+  IDENTITY_RETENTION_DAYS: days(365),
   MAX_FRIEND_CODES_PER_IDENTITY: z.coerce.number().int().positive().default(5),
   MAX_PENDING_REQUESTS: z.coerce.number().int().positive().default(20),
   MAX_FRIENDS_PER_PERSON: z.coerce.number().int().positive().default(200),
@@ -68,6 +69,8 @@ export interface Retention {
   friendRequestTtl: number;
   /** How long a grant waits in the inbox of its recipient. */
   grant: number;
+  /** How long an identity may stay unused before it expires. */
+  identity: number;
 }
 
 /** Limits and lifetimes of link-less sharing (identities, friends, grants). */
@@ -121,6 +124,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       friendCodeTtl: e.FRIEND_CODE_TTL_HOURS * HOUR_MS,
       friendRequestTtl: e.FRIEND_REQUEST_TTL_DAYS * DAY_MS,
       grant: e.GRANT_RETENTION_DAYS * DAY_MS,
+      identity: e.IDENTITY_RETENTION_DAYS * DAY_MS,
     },
     friends: {
       challengeTtl: e.CHALLENGE_TTL_SECONDS * 1000,

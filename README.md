@@ -86,6 +86,7 @@ All settings are environment variables; see [.env.example](.env.example).
 | `MAX_PENDING_REQUESTS` | `20` | Pending incoming friend requests per person |
 | `MAX_FRIENDS_PER_PERSON` | `200` | Active friendships per person |
 | `GRANT_RETENTION_DAYS` | `90` | How long a sealed grant waits in the inbox of a friend's device |
+| `IDENTITY_RETENTION_DAYS` | `365` | Days without use after which a device identity expires |
 | `RATE_LIMIT_FRIEND_REQUESTS` | `10` | Friend requests per 15 minutes and IP (every request counts) |
 | `CLEANUP_INTERVAL_HOURS` | `24` | How often the cleanup job runs (also once at start) |
 
@@ -97,13 +98,13 @@ The cleanup job decides by timestamps only, never by content.
 | --- | --- | --- |
 | Share ended (or habit deleted) | Content deleted at once; tombstone (id, end date) deleted after **30 days** | `TOMBSTONE_RETENTION_DAYS=30` |
 | No heartbeat from any owner device | Status `inactive` after **90 days**, share ended after **12 months** | `SHARE_INACTIVE_AFTER_DAYS=90`, `SHARE_DELETE_AFTER_DAYS=365` |
-| Reader token not used | Deleted after **6 months** | `READER_RETENTION_DAYS=180` |
+| Reader token not used | Deleted after **6 months**; the use of the device identity behind a grant reader counts as use | `READER_RETENTION_DAYS=180` |
 | Reader token revoked (access removed, friend removed, re-grant) | Answers `access_revoked` for **30 days**, then unknown | `TOMBSTONE_RETENTION_DAYS=30` |
 | Invite not redeemed | Invalid and deleted after **7 days** | `INVITE_TTL_DAYS=7` |
 | Device token not used | Deleted after **12 months**; the owner stays while any device is active | `DEVICE_RETENTION_DAYS=365` |
 | Owner without devices and shares | Deleted (after a grace day) | — |
 
-Link-less sharing (see the [spec](docs/link-less-sharing.md#11-retention-and-configuration)); rows marked *planned* are not implemented yet:
+Link-less sharing (see the [spec](docs/link-less-sharing.md#11-retention-and-configuration)):
 
 | Case | Rule | Variable |
 | --- | --- | --- |
@@ -112,7 +113,7 @@ Link-less sharing (see the [spec](docs/link-less-sharing.md#11-retention-and-con
 | Friend request pending | Expires after **7 days**; decided and expired requests stay visible for **30 days** | `FRIEND_REQUEST_TTL_DAYS=7`, `TOMBSTONE_RETENTION_DAYS=30` |
 | Ended friendship | Tombstone for **30 days**, so both persons see what happened | `TOMBSTONE_RETENTION_DAYS=30` |
 | Grant not redeemed | Expires after **90 days** (long enough for recipients that fetch their inbox rarely), deleted a day later; a redeemed grant keeps only an empty marker for **30 days** | `GRANT_RETENTION_DAYS=90`, `TOMBSTONE_RETENTION_DAYS=30` |
-| *Planned:* Identity key not used | Expires after **12 months**, with its friendships and grants | `IDENTITY_RETENTION_DAYS=365` |
+| Identity key not used | Expires after **12 months** without a login or an authenticated request. Grants for it are deleted; when it was the last device of its person, the friendships end with `identity_expired` (tombstone for **30 days**). The key row is deleted once nothing refers to it | `IDENTITY_RETENTION_DAYS=365` |
 
 A share whose owner disappears becomes a tombstone first, so friends see "ended" for another 30 days before it goes.
 
