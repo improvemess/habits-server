@@ -21,7 +21,7 @@ export function newToken(prefix: string): string {
   return prefix + randomBytes(32).toString('base64url');
 }
 
-/** A new invite code: 128 random bits, base64url (22 characters). */
+/** A new invite or friend code: 128 random bits, base64url (22 characters). */
 export function newInviteCode(): string {
   return randomBytes(16).toString('base64url');
 }

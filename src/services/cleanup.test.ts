@@ -10,6 +10,8 @@ import {
   createShare,
   type Harness,
 } from '../__tests__/harness.js';
+import { befriend, createCode, newPerson } from '../__tests__/friends.js';
+import { TEST_SERVER, auth } from '../__tests__/identity.js';
 import { runCleanup, scheduleCleanup } from './cleanup.js';
 
 const cleanup = (h: Harness) => runCleanup(h.db, h.services.shares, h.config.retention, h.now());
@@ -205,5 +207,49 @@ describe('scheduleCleanup', () => {
     const stop = scheduleCleanup(h.db, h.services.shares, h.config.retention, h.now, 1000);
     stop();
     expect(error).toHaveBeenCalledWith('Cleanup failed', expect.any(Error));
+  });
+});
+
+describe('cleanup of friends data', () => {
+  it('forgets friend codes a day after their expiry', async () => {
+    const h = createHarness({ PUBLIC_URL: TEST_SERVER });
+    const alice = await newPerson(h.app);
+    await createCode(h.app, alice);
+    h.advance(DAY);
+    expect(cleanup(h).friendCodesDeleted).toBe(0);
+    h.advance(DAY);
+    expect(cleanup(h).friendCodesDeleted).toBe(1);
+    expect(count(h, 'friend_codes')).toBe(0);
+  });
+
+  it('keeps decided requests and ended friendships as tombstones for 30 days', async () => {
+    const h = createHarness({ PUBLIC_URL: TEST_SERVER });
+    const alice = await newPerson(h.app);
+    const bob = await newPerson(h.app);
+    const { friendshipId } = await befriend(h.app, alice, bob);
+    await request(h.app)
+      .delete(`/api/v1/friendships/${friendshipId}`)
+      .set(...auth(alice.token))
+      .expect(204);
+    h.advance(30 * DAY - 1);
+    expect(cleanup(h)).toMatchObject({ friendRequestsDeleted: 0, friendshipsDeleted: 0 });
+    h.advance(1);
+    expect(cleanup(h)).toMatchObject({ friendRequestsDeleted: 1, friendshipsDeleted: 1 });
+    expect(count(h, 'friendships')).toBe(0);
+  });
+
+  it('deletes undecided requests 30 days after their expiry', async () => {
+    const h = createHarness({ PUBLIC_URL: TEST_SERVER });
+    const alice = await newPerson(h.app);
+    const bob = await newPerson(h.app);
+    const code = await createCode(h.app, alice);
+    await request(h.app)
+      .post(`/api/v1/friend-codes/${code}/requests`)
+      .set(...auth(bob.token))
+      .expect(201);
+    h.advance(37 * DAY - 1);
+    expect(cleanup(h).friendRequestsDeleted).toBe(0);
+    h.advance(1);
+    expect(cleanup(h).friendRequestsDeleted).toBe(1);
   });
 });

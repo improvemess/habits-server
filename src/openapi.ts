@@ -1,5 +1,6 @@
 import type { OpenAPIV3_1 } from 'openapi-types';
 import { mergePaths, toJsonSchema } from './openapi/operation.js';
+import { openApiPaths as friendsPaths } from './routes/friends.js';
 import { openApiPaths as identitiesPaths } from './routes/identities.js';
 import { openApiPaths as invitePagePaths } from './routes/invite-page.js';
 import { openApiPaths as invitesPaths } from './routes/invites.js';
@@ -74,6 +75,10 @@ export function buildOpenApiSpec(basePath: string): OpenAPIV3_1.Document {
         name: 'Identities',
         description: 'Device key pairs and challenge-signature login for link-less sharing',
       },
+      {
+        name: 'Friends',
+        description: 'Friend codes, requests and friendships between persons (identity sessions)',
+      },
       { name: 'System', description: 'Health, version and discovery' },
     ],
     components: {
@@ -109,6 +114,7 @@ export function buildOpenApiSpec(basePath: string): OpenAPIV3_1.Document {
       invitesPaths,
       invitePagePaths,
       identitiesPaths,
+      friendsPaths,
     ),
   };
 }

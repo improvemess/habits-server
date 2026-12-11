@@ -13,6 +13,8 @@ describe('loadConfig', () => {
       shareDeleteAfter: 365 * DAY,
       reader: 180 * DAY,
       device: 365 * DAY,
+      friendCodeTtl: DAY,
+      friendRequestTtl: 7 * DAY,
     });
     expect(config.cleanupInterval).toBe(DAY);
     expect(config.basePath).toBe('');
@@ -25,7 +27,11 @@ describe('loadConfig', () => {
       challengeTtl: 120_000,
       sessionTtl: 15 * 60_000,
       maxDevicesPerPerson: 10,
+      maxFriendCodesPerIdentity: 5,
+      maxPendingRequests: 20,
+      maxFriendsPerPerson: 200,
     });
+    expect(config.rateLimit.friendRequests).toBe(10);
     expect(config.rateLimit.identities).toBe(10);
     expect(loadConfig({ SESSION_TTL_MINUTES: '5' }).friends.sessionTtl).toBe(5 * 60_000);
   });

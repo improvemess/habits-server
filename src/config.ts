@@ -45,6 +45,12 @@ const envSchema = z.object({
   CHALLENGE_TTL_SECONDS: z.coerce.number().int().positive().default(120),
   SESSION_TTL_MINUTES: z.coerce.number().int().positive().default(15),
   MAX_DEVICES_PER_PERSON: z.coerce.number().int().positive().default(10),
+  FRIEND_CODE_TTL_HOURS: z.coerce.number().positive().max(168).default(24),
+  FRIEND_REQUEST_TTL_DAYS: days(7),
+  MAX_FRIEND_CODES_PER_IDENTITY: z.coerce.number().int().positive().default(5),
+  MAX_PENDING_REQUESTS: z.coerce.number().int().positive().default(20),
+  MAX_FRIENDS_PER_PERSON: z.coerce.number().int().positive().default(200),
+  RATE_LIMIT_FRIEND_REQUESTS: z.coerce.number().int().positive().default(10),
 });
 
 /** Retention periods in milliseconds. */
@@ -55,6 +61,10 @@ export interface Retention {
   shareDeleteAfter: number;
   reader: number;
   device: number;
+  /** Default lifetime of a friend code. */
+  friendCodeTtl: number;
+  /** How long a friend request may stay undecided. */
+  friendRequestTtl: number;
 }
 
 /** Limits and lifetimes of link-less sharing (identities, friends, grants). */
@@ -64,6 +74,9 @@ export interface FriendsConfig {
   /** Lifetime of an identity session in milliseconds. */
   sessionTtl: number;
   maxDevicesPerPerson: number;
+  maxFriendCodesPerIdentity: number;
+  maxPendingRequests: number;
+  maxFriendsPerPerson: number;
 }
 
 export interface Config {
@@ -79,7 +92,7 @@ export interface Config {
   retention: Retention;
   friends: FriendsConfig;
   cleanupInterval: number;
-  rateLimit: { api: number; secrets: number; identities: number };
+  rateLimit: { api: number; secrets: number; identities: number; friendRequests: number };
 }
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
@@ -102,17 +115,23 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       shareDeleteAfter: e.SHARE_DELETE_AFTER_DAYS * DAY_MS,
       reader: e.READER_RETENTION_DAYS * DAY_MS,
       device: e.DEVICE_RETENTION_DAYS * DAY_MS,
+      friendCodeTtl: e.FRIEND_CODE_TTL_HOURS * HOUR_MS,
+      friendRequestTtl: e.FRIEND_REQUEST_TTL_DAYS * DAY_MS,
     },
     friends: {
       challengeTtl: e.CHALLENGE_TTL_SECONDS * 1000,
       sessionTtl: e.SESSION_TTL_MINUTES * 60 * 1000,
       maxDevicesPerPerson: e.MAX_DEVICES_PER_PERSON,
+      maxFriendCodesPerIdentity: e.MAX_FRIEND_CODES_PER_IDENTITY,
+      maxPendingRequests: e.MAX_PENDING_REQUESTS,
+      maxFriendsPerPerson: e.MAX_FRIENDS_PER_PERSON,
     },
     cleanupInterval: e.CLEANUP_INTERVAL_HOURS * HOUR_MS,
     rateLimit: {
       api: e.RATE_LIMIT_API,
       secrets: e.RATE_LIMIT_SECRETS,
       identities: e.RATE_LIMIT_IDENTITIES,
+      friendRequests: e.RATE_LIMIT_FRIEND_REQUESTS,
     },
   };
 }

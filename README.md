@@ -34,6 +34,7 @@ Opened in a browser, `/invite/<code>` shows a landing page with no share content
 
 Besides invite links, friends connect once (friends link or QR code, no secret inside) and the sharer then hands a share key to a friend as a **sealed grant** that only the friend's device can open. The server stays blind and the invite link keeps working unchanged. The protocol, threat model, API, error codes and test vectors are specified in [docs/link-less-sharing.md](docs/link-less-sharing.md). Apps detect support with `features: ["friends-v1"]` in the discovery answer. Implemented so far (issues #26 to #31, in order):
 
+- **Friends** (#27): a signed-in identity creates a single-use, expiring **friend code** (`POST /api/v1/friend-codes`, no key material inside), the other person resolves it (`GET /api/v1/friend-codes/{code}`, public keys and fingerprint of the issuer), sends a request (`POST /api/v1/friend-codes/{code}/requests`) and the issuer confirms (`POST /api/v1/friend-requests/{requestId}/accept`, or `decline`; the requester may cancel). Nothing happens automatically. Active and ended friendships are listed with `GET /api/v1/friendships`, `GET /api/v1/friendships/{friendshipId}` returns the peer's devices (keys and endorsements) and `DELETE` removes the friend.
 - **Identities** (#26): a device registers its X25519 and Ed25519 public keys (`POST /api/v1/identities`, with a registration proof), logs in with a challenge signature (`POST /api/v1/identities/challenges` and `/sessions`) and receives a 15 minute `it_…` session token. Further devices of a person register with an endorsement; `PUT /api/v1/identities/self/owner` binds a person to an owner (device token) so that it can share.
 
 Every signed message contains the server base URL. **Set `PUBLIC_URL`** (including `BASE_PATH`) on every server that supports friends; if it is empty the server derives the URL from the request, which only works behind a proxy that passes the right host (`TRUST_PROXY`) and logs a warning at startup. The server never logs tokens, codes, grants or keys.
@@ -79,6 +80,10 @@ All settings are environment variables; see [.env.example](.env.example).
 | `CHALLENGE_TTL_SECONDS` | `120` | Lifetime of a login challenge |
 | `SESSION_TTL_MINUTES` | `15` | Lifetime of an identity session token |
 | `MAX_DEVICES_PER_PERSON` | `10` | Active devices (identities) of one person |
+| `MAX_FRIEND_CODES_PER_IDENTITY` | `5` | Open (unused, unexpired) friend codes per identity |
+| `MAX_PENDING_REQUESTS` | `20` | Pending incoming friend requests per person |
+| `MAX_FRIENDS_PER_PERSON` | `200` | Active friendships per person |
+| `RATE_LIMIT_FRIEND_REQUESTS` | `10` | Friend requests per 15 minutes and IP (every request counts) |
 | `CLEANUP_INTERVAL_HOURS` | `24` | How often the cleanup job runs (also once at start) |
 
 ### Retention
@@ -99,8 +104,9 @@ Link-less sharing (see the [spec](docs/link-less-sharing.md#11-retention-and-con
 | Case | Rule | Variable |
 | --- | --- | --- |
 | Login challenge, identity session | Challenge **120 seconds**, session **15 minutes** (an expired session is forgotten one day later) | `CHALLENGE_TTL_SECONDS=120`, `SESSION_TTL_MINUTES=15` |
-| *Planned:* Friend code not used | Expires after **24 hours** | `FRIEND_CODE_TTL_HOURS=24` |
-| *Planned:* Friend request pending | Expires after **7 days** | `FRIEND_REQUEST_TTL_DAYS=7` |
+| Friend code not used | Expires after **24 hours** (the issuer may ask for up to 168 hours), deleted a day later | `FRIEND_CODE_TTL_HOURS=24` |
+| Friend request pending | Expires after **7 days**; decided and expired requests stay visible for **30 days** | `FRIEND_REQUEST_TTL_DAYS=7`, `TOMBSTONE_RETENTION_DAYS=30` |
+| Ended friendship | Tombstone for **30 days**, so both persons see what happened | `TOMBSTONE_RETENTION_DAYS=30` |
 | *Planned:* Grant not redeemed | Deleted after **90 days** | `GRANT_RETENTION_DAYS=90` |
 | *Planned:* Identity key not used | Expires after **12 months**, with its friendships and grants | `IDENTITY_RETENTION_DAYS=365` |
 
