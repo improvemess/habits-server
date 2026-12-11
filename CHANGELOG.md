@@ -1,3 +1,9 @@
+## [1.5.0](https://github.com/improvemess/habits-server/compare/v1.4.0...v1.5.0) (2026-12-11)
+
+### Features
+
+* grants inbox with per-friend reader tokens ([#35](https://github.com/improvemess/habits-server/issues/35)) ([4e40d9f](https://github.com/improvemess/habits-server/commit/4e40d9fc54e2441e49d5ecdd43825a3c43a49b5b)), closes [#28](https://github.com/improvemess/habits-server/issues/28)
+
 ## [1.4.0](https://github.com/improvemess/habits-server/compare/v1.3.0...v1.4.0) (2026-12-11)
 
 ### Features
