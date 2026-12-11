@@ -30,6 +30,8 @@ An invite can be redeemed **exactly once** and expires after `INVITE_TTL_DAYS` (
 
 Opened in a browser, `/invite/<code>` shows a landing page with no share content. The page offers an "open in app" link on the custom scheme `uhabits://invite?server=…&code=…&k=…&v=1`. That is still the scheme of app versions before the rename; it switches to `improvemess-habits://` once the app supports it (improvemess/habits-share-server#6).
 
+The friends link of link-less sharing, `/friend/<code>#fp=<fingerprint>&v=1`, opens a landing page of the same kind (no content, only the state of the code). It offers `improvemess-habits://friend?s=…&c=…&fp=…&v=1`. See [section 8 of the spec](docs/link-less-sharing.md#8-friends-link) for all link forms.
+
 ## Link-less sharing
 
 Besides invite links, friends connect once (friends link or QR code, no secret inside) and the sharer then hands a share key to a friend as a **sealed grant** that only the friend's device can open. The server stays blind and the invite link keeps working unchanged. The protocol, threat model, API, error codes and test vectors are specified in [docs/link-less-sharing.md](docs/link-less-sharing.md). Apps detect support with `features: ["friends-v1"]` in the discovery answer. Implemented so far (issues #26 to #31, in order):
@@ -73,7 +75,7 @@ All settings are environment variables; see [.env.example](.env.example).
 | `PUBLIC_URL` | *(empty)* | Public base URL incl. `BASE_PATH` for invite links and the signed messages of link-less sharing; empty = taken from the request (set it when friends are used) |
 | `TRUST_PROXY` | `false` | Express `trust proxy` (`true`, `false`, hop count or subnet list) |
 | `DATABASE_PATH` | `./data/habits.db` (`/data/habits.db` in Docker) | SQLite file. A `uhabits.db` from before the rename in the same directory is renamed to `habits.db` on start. |
-| `APP_DOWNLOAD_URL` | GitHub releases of Improvemess Habits | Link shown on the invite landing page |
+| `APP_DOWNLOAD_URL` | GitHub releases of Improvemess Habits | Link shown on the invite and friends link landing pages |
 | `RATE_LIMIT_API` | `600` | Requests per 15 minutes and IP for `/api` |
 | `RATE_LIMIT_SECRETS` | `20` | **Failed** attempts per 15 minutes and IP on endpoints that check secrets |
 | `RATE_LIMIT_IDENTITIES` | `10` | Registrations of identities per 15 minutes and IP (every request counts) |

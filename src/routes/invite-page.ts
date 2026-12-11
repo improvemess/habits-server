@@ -1,7 +1,7 @@
-import { randomBytes } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import { mergePaths, operation } from '../openapi/operation.js';
 import { type InviteState, type ShareService } from '../services/share-service.js';
+import { type Lang, escapeHtml, landingPageHtml, sendLandingPage } from './landing-page.js';
 
 /**
  * Custom scheme the app registers for invites from servers without an App Link.
@@ -39,8 +39,6 @@ export const openApiPaths = mergePaths(
   }),
 );
 
-type Lang = 'de' | 'en';
-
 const TEXT: Record<Lang, Record<InviteState | 'title' | 'open' | 'getApp' | 'noKey', string>> = {
   de: {
     title: 'Einladung zu einem Habit',
@@ -76,10 +74,6 @@ const STATUS: Record<InviteState, number> = {
   unknown: 404,
 };
 
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-}
-
 function page(lang: Lang, state: InviteState, code: string, appUrl: string, nonce: string): string {
   const t = TEXT[lang];
   const actions =
@@ -100,26 +94,13 @@ function page(lang: Lang, state: InviteState, code: string, appUrl: string, nonc
       })();
     </script>`
       : '';
-  return `<!DOCTYPE html>
-<html lang="${lang}">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="robots" content="noindex, nofollow">
-    <meta name="referrer" content="no-referrer">
-    <title>${t.title}</title>
-    <style nonce="${nonce}">
-      body { font-family: system-ui, sans-serif; max-width: 32rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.5; color: #222; }
-      .button { display: inline-block; padding: .75rem 1.25rem; border-radius: .5rem; background: #2e7d32; color: #fff; text-decoration: none; }
-    </style>
-  </head>
-  <body>
-    <h1>${t.title}</h1>
-    <p>${t[state]}</p>
-    ${actions}
-  </body>
-</html>
-`;
+  return landingPageHtml(
+    lang,
+    t.title,
+    nonce,
+    `    <p>${t[state]}</p>
+    ${actions}`,
+  );
 }
 
 export function createInvitePageRouter(shares: ShareService, appUrl: string): Router {
@@ -128,18 +109,9 @@ export function createInvitePageRouter(shares: ShareService, appUrl: string): Ro
   router.get('/invite/:code', (req: Request, res: Response) => {
     const code = String(req.params['code']);
     const state = CODE_PATTERN.test(code) ? shares.inviteState(code) : 'unknown';
-    const lang: Lang = req.acceptsLanguages('en', 'de') === 'de' ? 'de' : 'en';
-    const nonce = randomBytes(16).toString('base64');
-    res
-      .status(STATUS[state])
-      .set({
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-store',
-        'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
-        'Referrer-Policy': 'no-referrer',
-        Vary: 'Accept-Language',
-      })
-      .send(page(lang, state, code, appUrl, nonce));
+    sendLandingPage(req, res, STATUS[state], (lang, nonce) =>
+      page(lang, state, code, appUrl, nonce),
+    );
   });
 
   return router;
