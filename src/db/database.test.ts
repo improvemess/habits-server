@@ -39,7 +39,11 @@ describe('openDatabase', () => {
   it('enforces foreign keys', () => {
     const db = openDatabase(':memory:');
     expect(() =>
-      db.prepare("INSERT INTO shares VALUES ('s', 'missing', 'm', 1, 1, 1, NULL)").run(),
+      db
+        .prepare(
+          "INSERT INTO shares (id, owner_id, meta, revision, created_at, updated_at) VALUES ('s', 'missing', 'm', 1, 1, 1)",
+        )
+        .run(),
     ).toThrow(/FOREIGN KEY/);
   });
 });

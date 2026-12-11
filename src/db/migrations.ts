@@ -165,4 +165,35 @@ export const migrations: readonly string[] = [
   CREATE INDEX friendships_a ON friendships(person_a);
   CREATE INDEX friendships_b ON friendships(person_b);
   `,
+  // Grants and per-friend readers (docs/link-less-sharing.md 6 and 9.6): the key revision of
+  // a share, sealed grants waiting in an inbox and the origin of a reader.
+  `
+  ALTER TABLE shares ADD COLUMN key_revision INTEGER NOT NULL DEFAULT 1;
+
+  ALTER TABLE readers ADD COLUMN identity_id TEXT REFERENCES identities(id) ON DELETE SET NULL;
+  ALTER TABLE readers ADD COLUMN friendship_id TEXT REFERENCES friendships(id) ON DELETE SET NULL;
+  ALTER TABLE readers ADD COLUMN key_revision INTEGER NOT NULL DEFAULT 1;
+  CREATE INDEX readers_identity ON readers(identity_id);
+
+  CREATE TABLE grants (
+    id                    TEXT PRIMARY KEY,
+    friendship_id         TEXT NOT NULL REFERENCES friendships(id) ON DELETE CASCADE,
+    share_id              TEXT NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+    recipient_identity_id TEXT NOT NULL REFERENCES identities(id) ON DELETE CASCADE,
+    sender_identity_id    TEXT NOT NULL REFERENCES identities(id) ON DELETE CASCADE,
+    key_revision          INTEGER NOT NULL,
+    -- the sealed key (g1....) and the sender signature; both emptied when redeemed
+    sealed                TEXT NOT NULL,
+    signature             TEXT NOT NULL,
+    created_at            INTEGER NOT NULL,
+    expires_at            INTEGER NOT NULL,
+    redeemed_at           INTEGER
+  );
+  -- a new grant for the same share and device replaces the pending one
+  CREATE UNIQUE INDEX grants_pending ON grants(share_id, recipient_identity_id)
+    WHERE redeemed_at IS NULL;
+  CREATE INDEX grants_recipient ON grants(recipient_identity_id);
+  CREATE INDEX grants_friendship ON grants(friendship_id);
+  CREATE INDEX grants_expires ON grants(expires_at);
+  `,
 ];

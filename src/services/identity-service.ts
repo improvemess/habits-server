@@ -314,6 +314,7 @@ export class IdentityService implements TokenAuthenticator {
     this.db.prepare('DELETE FROM sessions WHERE identity_id = ?').run(identityId);
     this.db.prepare('DELETE FROM challenges WHERE identity_id = ?').run(identityId);
     this.db.prepare('DELETE FROM friend_codes WHERE identity_id = ?').run(identityId);
+    this.db.prepare('DELETE FROM grants WHERE recipient_identity_id = ?').run(identityId);
     const identity = this.findIdentity(identityId);
     if (identity === undefined) return;
     const active = this.db

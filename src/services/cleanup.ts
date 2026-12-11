@@ -23,6 +23,7 @@ export interface CleanupResult {
   friendCodesDeleted: number;
   friendRequestsDeleted: number;
   friendshipsDeleted: number;
+  grantsDeleted: number;
   ownersDeleted: number;
 }
 
@@ -42,6 +43,8 @@ export interface CleanupResult {
  *   or `friend_code_expired`)
  * - friend requests: decided or expired ones are deleted after `tombstone`
  * - ended friendships: deleted after `tombstone`
+ * - grants not redeemed: expire after `grant` (until a day later they answer `grant_expired`),
+ *   redeemed ones are kept as an empty marker for `tombstone`
  */
 export function runCleanup(
   db: Database,
@@ -84,6 +87,12 @@ export function runCleanup(
     const friendships = db
       .prepare("DELETE FROM friendships WHERE state = 'ended' AND ended_at <= ?")
       .run(now - retention.tombstone);
+    const grants = db
+      .prepare(
+        `DELETE FROM grants
+         WHERE (redeemed_at IS NULL AND expires_at <= ?) OR (redeemed_at IS NOT NULL AND redeemed_at <= ?)`,
+      )
+      .run(now - CODE_GRACE_MS, now - retention.tombstone);
     const owners = db
       .prepare(
         `DELETE FROM owners
@@ -104,6 +113,7 @@ export function runCleanup(
       friendCodesDeleted: Number(friendCodes.changes),
       friendRequestsDeleted: Number(friendRequests.changes),
       friendshipsDeleted: Number(friendships.changes),
+      grantsDeleted: Number(grants.changes),
       ownersDeleted: Number(owners.changes),
     };
   });

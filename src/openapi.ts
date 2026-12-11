@@ -1,6 +1,7 @@
 import type { OpenAPIV3_1 } from 'openapi-types';
 import { mergePaths, toJsonSchema } from './openapi/operation.js';
 import { openApiPaths as friendsPaths } from './routes/friends.js';
+import { openApiPaths as grantsPaths } from './routes/grants.js';
 import { openApiPaths as identitiesPaths } from './routes/identities.js';
 import { openApiPaths as invitePagePaths } from './routes/invite-page.js';
 import { openApiPaths as invitesPaths } from './routes/invites.js';
@@ -79,6 +80,11 @@ export function buildOpenApiSpec(basePath: string): OpenAPIV3_1.Document {
         name: 'Friends',
         description: 'Friend codes, requests and friendships between persons (identity sessions)',
       },
+      {
+        name: 'Grants',
+        description:
+          'Sealed share keys for friends: upload, inbox and redemption into a reader token',
+      },
       { name: 'System', description: 'Health, version and discovery' },
     ],
     components: {
@@ -102,7 +108,7 @@ export function buildOpenApiSpec(basePath: string): OpenAPIV3_1.Document {
           scheme: 'bearer',
           bearerFormat: 'rt_…',
           description:
-            'Read-only token of a friend from `POST /api/v1/invites/{code}/redeem`. May only read its one share.',
+            'Read-only token of a friend from `POST /api/v1/invites/{code}/redeem` or `POST /api/v1/inbox/{grantId}/redeem`. May only read its one share.',
         },
       },
       schemas: { Error: toJsonSchema(errorSchema, 'output') },
@@ -115,6 +121,7 @@ export function buildOpenApiSpec(basePath: string): OpenAPIV3_1.Document {
       invitePagePaths,
       identitiesPaths,
       friendsPaths,
+      grantsPaths,
     ),
   };
 }

@@ -15,6 +15,7 @@ describe('loadConfig', () => {
       device: 365 * DAY,
       friendCodeTtl: DAY,
       friendRequestTtl: 7 * DAY,
+      grant: 90 * DAY,
     });
     expect(config.cleanupInterval).toBe(DAY);
     expect(config.basePath).toBe('');
