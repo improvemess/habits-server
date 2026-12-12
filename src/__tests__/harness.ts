@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { type Application } from 'express';
 import { createApp, createServices, type Services } from '../app.js';
@@ -28,7 +28,7 @@ export function createHarness(env: Record<string, string> = {}): Harness {
   });
   const db = openDatabase(':memory:');
   const services = createServices(db, config, () => now);
-  return {
+  const harness: Harness = {
     app: createApp(config, services),
     db,
     config,
@@ -38,7 +38,11 @@ export function createHarness(env: Record<string, string> = {}): Harness {
       now += ms;
     },
   };
+  harnesses.set(harness.app, harness);
+  return harness;
 }
+
+const harnesses = new WeakMap<Application, Harness>();
 
 export const bearer = (token: string): string => `Bearer ${token}`;
 
@@ -74,35 +78,35 @@ export async function createShare(
   return res.body.shareId as string;
 }
 
-export async function createInvite(
-  app: Application,
-  owner: Owner,
-  shareId: string,
-): Promise<string> {
-  const res = await request(app)
-    .post(`/api/v1/shares/${shareId}/invites`)
-    .set('Authorization', bearer(owner.deviceToken))
-    .expect(201);
-  return res.body.code as string;
-}
-
 export interface Reader {
   readerId: string;
   readerToken: string;
 }
 
-export async function addReader(
-  app: Application,
-  owner: Owner,
-  shareId: string,
-  displayName = 'Anna',
-): Promise<Reader> {
-  const code = await createInvite(app, owner, shareId);
-  const res = await request(app)
-    .post(`/api/v1/invites/${code}/redeem`)
-    .send({ displayName })
-    .expect(201);
-  return { readerId: res.body.readerId as string, readerToken: res.body.readerToken as string };
+/**
+ * A reader as the invite links of earlier versions created it. Those readers can no longer be
+ * made through the API but their tokens stay valid, so the row is inserted directly.
+ */
+export function addInviteReader(app: Application, shareId: string, displayName = 'Anna'): Reader {
+  const harness = harnesses.get(app);
+  if (harness === undefined) throw new Error('App was not created by createHarness()');
+  const readerId = randomUUID();
+  const readerToken = `rt_${randomBytes(32).toString('base64url')}`;
+  const now = harness.now();
+  harness.db
+    .prepare(
+      `INSERT INTO readers (id, share_id, token_hash, display_name, created_at, last_seen_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      readerId,
+      shareId,
+      createHash('sha256').update(readerToken).digest('hex'),
+      displayName,
+      now,
+      now,
+    );
+  return { readerId, readerToken };
 }
 
 export function entry(

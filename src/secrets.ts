@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 
 /** Prefix of tokens that owner devices use to write. */
 export const DEVICE_TOKEN_PREFIX = 'dt_';
-/** Prefix of read-only tokens that friends receive when redeeming an invite. */
+/** Prefix of read-only tokens that friends receive when redeeming a grant. */
 export const READER_TOKEN_PREFIX = 'rt_';
 
 /** Prefix of the short-lived session tokens of identities (link-less sharing). */
@@ -21,7 +21,7 @@ export function newToken(prefix: string): string {
   return prefix + randomBytes(32).toString('base64url');
 }
 
-/** A new invite or friend code: 128 random bits, base64url (22 characters). */
-export function newInviteCode(): string {
+/** A new friend code: 128 random bits, base64url (22 characters). */
+export function newFriendCode(): string {
   return randomBytes(16).toString('base64url');
 }

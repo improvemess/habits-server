@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { DAY, bearer, createHarness } from '../__tests__/harness.js';
+import { DAY, bearer, createHarness, addInviteReader } from '../__tests__/harness.js';
 import { newPerson } from '../__tests__/friends.js';
 import { fakeGrant, grantBody, redeemGrant, sendGrant, setupSharer } from '../__tests__/grants.js';
 import { TEST_SERVER, auth, registerIdentity, login } from '../__tests__/identity.js';
@@ -495,16 +495,7 @@ describe('inbox and redeem', () => {
       .set(...auth(sharer.friend.token))
       .send({ displayName: 'Robert' })
       .expect(201);
-    const code = (
-      await request(app)
-        .post(`/api/v1/shares/${sharer.shareId}/invites`)
-        .set('Authorization', bearer(sharer.owner.deviceToken))
-        .expect(201)
-    ).body.code as string;
-    await request(app)
-      .post(`/api/v1/invites/${code}/redeem`)
-      .send({ displayName: 'Anna' })
-      .expect(201);
+    addInviteReader(app, sharer.shareId, 'Anna');
     const readers = await request(app)
       .get(`/api/v1/shares/${sharer.shareId}/readers`)
       .set('Authorization', bearer(sharer.owner.deviceToken))
