@@ -74,7 +74,10 @@ describe('expiry of unused identities', () => {
   it('ends the friendships of a person without active device and shows the identity as gone', async () => {
     const h = harness();
     const sharer = await setupSharer(h.app);
-    await sendGrant(h.app, sharer);
+    const redeemed = await redeemGrant(h.app, sharer.friend, await sendGrant(h.app, sharer)).expect(
+      201,
+    );
+    const readerAuth = bearer(redeemed.body.readerToken as string);
     // only the sharer stays in use
     h.advance(200 * DAY);
     await login(h.app, sharer.person.identity);
@@ -108,6 +111,29 @@ describe('expiry of unused identities', () => {
       .expect(410);
     // grants for the expired device are gone
     expect(count(h, 'grants')).toBe(0);
+    // and the reader of the friendship is revoked at once
+    const read = await request(h.app)
+      .get(`/api/v1/shares/${sharer.shareId}`)
+      .set('Authorization', readerAuth)
+      .expect(401);
+    expect(read.body.code).toBe('access_revoked');
+  });
+
+  it('revokes the readers when the last device of a person is removed', async () => {
+    const h = harness();
+    const sharer = await setupSharer(h.app);
+    const redeemed = await redeemGrant(h.app, sharer.friend, await sendGrant(h.app, sharer)).expect(
+      201,
+    );
+    await request(h.app)
+      .delete(`/api/v1/identities/${sharer.person.identity.identityId}`)
+      .set(...auth(sharer.person.token))
+      .expect(204);
+    const read = await request(h.app)
+      .get(`/api/v1/shares/${sharer.shareId}`)
+      .set('Authorization', bearer(redeemed.body.readerToken as string))
+      .expect(401);
+    expect(read.body.code).toBe('access_revoked');
   });
 
   it('keeps a person alive while one of its devices is active', async () => {
@@ -203,11 +229,15 @@ describe('expiry of unused identities', () => {
     const h = harness({ READER_RETENTION_DAYS: '400' });
     const sharer = await setupSharer(h.app);
     await redeemGrant(h.app, sharer.friend, await sendGrant(h.app, sharer)).expect(201);
+    // a second device keeps the friend, and so the friendship, alive
+    const tablet = await registerIdentity(h.app, { endorser: sharer.friend.identity });
     h.advance(200 * DAY);
     await login(h.app, sharer.person.identity);
+    await login(h.app, tablet);
     h.advance(165 * DAY);
     expect(cleanup(h).identitiesExpired).toBe(1);
     h.advance(31 * DAY);
+    await login(h.app, tablet);
     await login(h.app, sharer.person.identity);
     cleanup(h);
     const readers = await request(h.app)
