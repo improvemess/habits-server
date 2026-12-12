@@ -794,5 +794,243 @@
         "name": "Pin"
       }
     ]
+  },
+  "writeRequest": {
+    "server": "https://habits.example.com/habits",
+    "shareId": "9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5",
+    "keyRevision": 2,
+    "requestId": "3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f",
+    "shareKeyHex": "d030c11bb3e3d0e19e345b96261a28ee7f6254db7f481803b5a8b9d672bb72e6",
+    "nonceHex": "09efa0c0d41504c827149534",
+    "plaintext": "{\"v\":1,\"requestId\":\"3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\",\"shareId\":\"9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\",\"keyRevision\":2,\"date\":\"2026-12-12\",\"op\":\"add\",\"state\":\"VALUE\",\"value\":1.5,\"timeOfDay\":435,\"createdAt\":\"2026-12-12T07:20:00.000Z\",\"expiresAt\":\"2026-12-19T07:20:00.000Z\"}",
+    "aad": "improvemess-habits-share:v1:write:9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5:2:3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f",
+    "payload": "v1.Ce-gwNQVBMgnFJU0Dbr0c5h7puKqO8EtcUOz4FXZhcSk2ZsbHvLtXzawACEl0pBgR6kKKmY4Cc1b0_Ydbw3IN9wxUyuJT8z80ijS9qn0ga1iwDa_1zDdhWIf3z9NV73ievci-DE6_BOQ5o8mntjIO_SeMvf3vig11uXmf5dk6w4aJPFiJXvg3Ws4fQhBleND-BHOSG3yhub19jVriE5714JCCu1ph3resYf1_65WAxerm17207tWDsJgjLLjKc9JxXAO9fqn2Mmu2Jz2NKoY_XUKgWp8Pyso9saX1jhqhUstNIwVo_IyAdDICylY0HNks7cO6zw92dwhXCITesMT7pNpNM9pEVHFJCVTL_R-EtzN6nDcCu1WqEDB6FhfcZOvms6tqo5_LSKT-fMunQ_u4g",
+    "signerFingerprint": "084723888308934708575006657291598409693060654272711481412300",
+    "peerFingerprint": "158585780951736173157190013803370198175944679863226805195473",
+    "signerEd25519PublicKey": "UwCE11NbwVtWxI6nto7a71HEj7-zrtEWdPrb8sX4bcY",
+    "message": "improvemess-habits-share:v1:write-sig\nhttps://habits.example.com/habits\n9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\n2\n084723888308934708575006657291598409693060654272711481412300\n158585780951736173157190013803370198175944679863226805195473\n3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\nv1.Ce-gwNQVBMgnFJU0Dbr0c5h7puKqO8EtcUOz4FXZhcSk2ZsbHvLtXzawACEl0pBgR6kKKmY4Cc1b0_Ydbw3IN9wxUyuJT8z80ijS9qn0ga1iwDa_1zDdhWIf3z9NV73ievci-DE6_BOQ5o8mntjIO_SeMvf3vig11uXmf5dk6w4aJPFiJXvg3Ws4fQhBleND-BHOSG3yhub19jVriE5714JCCu1ph3resYf1_65WAxerm17207tWDsJgjLLjKc9JxXAO9fqn2Mmu2Jz2NKoY_XUKgWp8Pyso9saX1jhqhUstNIwVo_IyAdDICylY0HNks7cO6zw92dwhXCITesMT7pNpNM9pEVHFJCVTL_R-EtzN6nDcCu1WqEDB6FhfcZOvms6tqo5_LSKT-fMunQ_u4g",
+    "messageHex": "696d70726f76656d6573732d6861626974732d73686172653a76313a77726974652d7369670a68747470733a2f2f6861626974732e6578616d706c652e636f6d2f6861626974730a39663865376436632d356234612d346633652d613264312d6330623961386637653664350a320a3038343732333838383330383933343730383537353030363635373239313539383430393639333036303635343237323731313438313431323330300a3135383538353738303935313733363137333135373139303031333830333337303139383137353934343637393836333232363830353139353437330a33663261396331652d376234642d346538612d396332662d3561366237633864396530660a76312e43652d67774e5156424d676e464a5530446272306335683770754b714f38457463554f7a3446585a6863536b325a736248764c74587a61774143456c3070426752366b4b4b6d593443633162305f5964627733494e3977785579754a54387a3830696a5339716e30676131697744615f317a446468574966337a394e56373369657663692d4445365f424f51356f386d6e746a494f5f53654d766633766967313175586d6635646b367734614a5046694a58766733577334665168426c654e442d42484f5347337968756231396a56726945353731344a434375317068337265735966315f363557417865726d3137323037745744734a676a4c4c6a4b63394a7858414f3966716e324d6d75324a7a324e4b6f595f58554b675770385079736f39736158316a6871685573744e4977566f5f49794164444943796c5930484e6b7337634f367a7739326477685843495465734d5437704e704e4d3970455648464a4356544c5f522d45747a4e366e4463437531577145444236466866635a4f766d733674716f355f4c534b542d664d756e515f753467",
+    "signature": "SsGOCbLnTavIakUYuaAzxI78zsuBkGArdfSWVuzp8-53lkv5EC-1QfygnfqPieWtnxa6Qizx3InlgzdH4Rs7DQ",
+    "signatureHex": "4ac18e09b2e74dabc86a4518b9a033c48efccecb8190602b75f49656ece9f3ee77964bf9102fb541fca09dfa8f89e5ad9f16ba422cf1dc89e5833747e11b3b0d",
+    "verifies": true,
+    "negativeSignature": [
+      {
+        "name": "other server",
+        "message": "improvemess-habits-share:v1:write-sig\nhttps://other.example.org\n9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\n2\n084723888308934708575006657291598409693060654272711481412300\n158585780951736173157190013803370198175944679863226805195473\n3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\nv1.Ce-gwNQVBMgnFJU0Dbr0c5h7puKqO8EtcUOz4FXZhcSk2ZsbHvLtXzawACEl0pBgR6kKKmY4Cc1b0_Ydbw3IN9wxUyuJT8z80ijS9qn0ga1iwDa_1zDdhWIf3z9NV73ievci-DE6_BOQ5o8mntjIO_SeMvf3vig11uXmf5dk6w4aJPFiJXvg3Ws4fQhBleND-BHOSG3yhub19jVriE5714JCCu1ph3resYf1_65WAxerm17207tWDsJgjLLjKc9JxXAO9fqn2Mmu2Jz2NKoY_XUKgWp8Pyso9saX1jhqhUstNIwVo_IyAdDICylY0HNks7cO6zw92dwhXCITesMT7pNpNM9pEVHFJCVTL_R-EtzN6nDcCu1WqEDB6FhfcZOvms6tqo5_LSKT-fMunQ_u4g",
+        "signature": "SsGOCbLnTavIakUYuaAzxI78zsuBkGArdfSWVuzp8-53lkv5EC-1QfygnfqPieWtnxa6Qizx3InlgzdH4Rs7DQ",
+        "verifies": false
+      },
+      {
+        "name": "other share",
+        "message": "improvemess-habits-share:v1:write-sig\nhttps://habits.example.com/habits\n00000000-0000-4000-8000-000000000000\n2\n084723888308934708575006657291598409693060654272711481412300\n158585780951736173157190013803370198175944679863226805195473\n3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\nv1.Ce-gwNQVBMgnFJU0Dbr0c5h7puKqO8EtcUOz4FXZhcSk2ZsbHvLtXzawACEl0pBgR6kKKmY4Cc1b0_Ydbw3IN9wxUyuJT8z80ijS9qn0ga1iwDa_1zDdhWIf3z9NV73ievci-DE6_BOQ5o8mntjIO_SeMvf3vig11uXmf5dk6w4aJPFiJXvg3Ws4fQhBleND-BHOSG3yhub19jVriE5714JCCu1ph3resYf1_65WAxerm17207tWDsJgjLLjKc9JxXAO9fqn2Mmu2Jz2NKoY_XUKgWp8Pyso9saX1jhqhUstNIwVo_IyAdDICylY0HNks7cO6zw92dwhXCITesMT7pNpNM9pEVHFJCVTL_R-EtzN6nDcCu1WqEDB6FhfcZOvms6tqo5_LSKT-fMunQ_u4g",
+        "signature": "SsGOCbLnTavIakUYuaAzxI78zsuBkGArdfSWVuzp8-53lkv5EC-1QfygnfqPieWtnxa6Qizx3InlgzdH4Rs7DQ",
+        "verifies": false
+      },
+      {
+        "name": "other key revision",
+        "message": "improvemess-habits-share:v1:write-sig\nhttps://habits.example.com/habits\n9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\n3\n084723888308934708575006657291598409693060654272711481412300\n158585780951736173157190013803370198175944679863226805195473\n3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\nv1.Ce-gwNQVBMgnFJU0Dbr0c5h7puKqO8EtcUOz4FXZhcSk2ZsbHvLtXzawACEl0pBgR6kKKmY4Cc1b0_Ydbw3IN9wxUyuJT8z80ijS9qn0ga1iwDa_1zDdhWIf3z9NV73ievci-DE6_BOQ5o8mntjIO_SeMvf3vig11uXmf5dk6w4aJPFiJXvg3Ws4fQhBleND-BHOSG3yhub19jVriE5714JCCu1ph3resYf1_65WAxerm17207tWDsJgjLLjKc9JxXAO9fqn2Mmu2Jz2NKoY_XUKgWp8Pyso9saX1jhqhUstNIwVo_IyAdDICylY0HNks7cO6zw92dwhXCITesMT7pNpNM9pEVHFJCVTL_R-EtzN6nDcCu1WqEDB6FhfcZOvms6tqo5_LSKT-fMunQ_u4g",
+        "signature": "SsGOCbLnTavIakUYuaAzxI78zsuBkGArdfSWVuzp8-53lkv5EC-1QfygnfqPieWtnxa6Qizx3InlgzdH4Rs7DQ",
+        "verifies": false
+      },
+      {
+        "name": "other signer fingerprint",
+        "message": "improvemess-habits-share:v1:write-sig\nhttps://habits.example.com/habits\n9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\n2\n372120442702798843424679462564869050060919576755814501109328\n158585780951736173157190013803370198175944679863226805195473\n3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\nv1.Ce-gwNQVBMgnFJU0Dbr0c5h7puKqO8EtcUOz4FXZhcSk2ZsbHvLtXzawACEl0pBgR6kKKmY4Cc1b0_Ydbw3IN9wxUyuJT8z80ijS9qn0ga1iwDa_1zDdhWIf3z9NV73ievci-DE6_BOQ5o8mntjIO_SeMvf3vig11uXmf5dk6w4aJPFiJXvg3Ws4fQhBleND-BHOSG3yhub19jVriE5714JCCu1ph3resYf1_65WAxerm17207tWDsJgjLLjKc9JxXAO9fqn2Mmu2Jz2NKoY_XUKgWp8Pyso9saX1jhqhUstNIwVo_IyAdDICylY0HNks7cO6zw92dwhXCITesMT7pNpNM9pEVHFJCVTL_R-EtzN6nDcCu1WqEDB6FhfcZOvms6tqo5_LSKT-fMunQ_u4g",
+        "signature": "SsGOCbLnTavIakUYuaAzxI78zsuBkGArdfSWVuzp8-53lkv5EC-1QfygnfqPieWtnxa6Qizx3InlgzdH4Rs7DQ",
+        "verifies": false
+      },
+      {
+        "name": "other peer fingerprint",
+        "message": "improvemess-habits-share:v1:write-sig\nhttps://habits.example.com/habits\n9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\n2\n084723888308934708575006657291598409693060654272711481412300\n372120442702798843424679462564869050060919576755814501109328\n3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\nv1.Ce-gwNQVBMgnFJU0Dbr0c5h7puKqO8EtcUOz4FXZhcSk2ZsbHvLtXzawACEl0pBgR6kKKmY4Cc1b0_Ydbw3IN9wxUyuJT8z80ijS9qn0ga1iwDa_1zDdhWIf3z9NV73ievci-DE6_BOQ5o8mntjIO_SeMvf3vig11uXmf5dk6w4aJPFiJXvg3Ws4fQhBleND-BHOSG3yhub19jVriE5714JCCu1ph3resYf1_65WAxerm17207tWDsJgjLLjKc9JxXAO9fqn2Mmu2Jz2NKoY_XUKgWp8Pyso9saX1jhqhUstNIwVo_IyAdDICylY0HNks7cO6zw92dwhXCITesMT7pNpNM9pEVHFJCVTL_R-EtzN6nDcCu1WqEDB6FhfcZOvms6tqo5_LSKT-fMunQ_u4g",
+        "signature": "SsGOCbLnTavIakUYuaAzxI78zsuBkGArdfSWVuzp8-53lkv5EC-1QfygnfqPieWtnxa6Qizx3InlgzdH4Rs7DQ",
+        "verifies": false
+      },
+      {
+        "name": "other request id",
+        "message": "improvemess-habits-share:v1:write-sig\nhttps://habits.example.com/habits\n9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\n2\n084723888308934708575006657291598409693060654272711481412300\n158585780951736173157190013803370198175944679863226805195473\n11111111-1111-4111-8111-111111111111\nv1.Ce-gwNQVBMgnFJU0Dbr0c5h7puKqO8EtcUOz4FXZhcSk2ZsbHvLtXzawACEl0pBgR6kKKmY4Cc1b0_Ydbw3IN9wxUyuJT8z80ijS9qn0ga1iwDa_1zDdhWIf3z9NV73ievci-DE6_BOQ5o8mntjIO_SeMvf3vig11uXmf5dk6w4aJPFiJXvg3Ws4fQhBleND-BHOSG3yhub19jVriE5714JCCu1ph3resYf1_65WAxerm17207tWDsJgjLLjKc9JxXAO9fqn2Mmu2Jz2NKoY_XUKgWp8Pyso9saX1jhqhUstNIwVo_IyAdDICylY0HNks7cO6zw92dwhXCITesMT7pNpNM9pEVHFJCVTL_R-EtzN6nDcCu1WqEDB6FhfcZOvms6tqo5_LSKT-fMunQ_u4g",
+        "signature": "SsGOCbLnTavIakUYuaAzxI78zsuBkGArdfSWVuzp8-53lkv5EC-1QfygnfqPieWtnxa6Qizx3InlgzdH4Rs7DQ",
+        "verifies": false
+      },
+      {
+        "name": "tampered payload",
+        "message": "improvemess-habits-share:v1:write-sig\nhttps://habits.example.com/habits\n9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\n2\n084723888308934708575006657291598409693060654272711481412300\n158585780951736173157190013803370198175944679863226805195473\n3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\nv1.Ce-gwNQVBMgnFJU0Dbr0c5h7puKrO8EtcUOz4FXZhcSk2ZsbHvLtXzawACEl0pBgR6kKKmY4Cc1b0_Ydbw3IN9wxUyuJT8z80ijS9qn0ga1iwDa_1zDdhWIf3z9NV73ievci-DE6_BOQ5o8mntjIO_SeMvf3vig11uXmf5dk6w4aJPFiJXvg3Ws4fQhBleND-BHOSG3yhub19jVriE5714JCCu1ph3resYf1_65WAxerm17207tWDsJgjLLjKc9JxXAO9fqn2Mmu2Jz2NKoY_XUKgWp8Pyso9saX1jhqhUstNIwVo_IyAdDICylY0HNks7cO6zw92dwhXCITesMT7pNpNM9pEVHFJCVTL_R-EtzN6nDcCu1WqEDB6FhfcZOvms6tqo5_LSKT-fMunQ_u4g",
+        "signature": "SsGOCbLnTavIakUYuaAzxI78zsuBkGArdfSWVuzp8-53lkv5EC-1QfygnfqPieWtnxa6Qizx3InlgzdH4Rs7DQ",
+        "verifies": false
+      },
+      {
+        "name": "signature label of the other direction",
+        "message": "improvemess-habits-share:v1:write-ack-sig\nhttps://habits.example.com/habits\n9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\n2\n084723888308934708575006657291598409693060654272711481412300\n158585780951736173157190013803370198175944679863226805195473\n3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\nv1.Ce-gwNQVBMgnFJU0Dbr0c5h7puKqO8EtcUOz4FXZhcSk2ZsbHvLtXzawACEl0pBgR6kKKmY4Cc1b0_Ydbw3IN9wxUyuJT8z80ijS9qn0ga1iwDa_1zDdhWIf3z9NV73ievci-DE6_BOQ5o8mntjIO_SeMvf3vig11uXmf5dk6w4aJPFiJXvg3Ws4fQhBleND-BHOSG3yhub19jVriE5714JCCu1ph3resYf1_65WAxerm17207tWDsJgjLLjKc9JxXAO9fqn2Mmu2Jz2NKoY_XUKgWp8Pyso9saX1jhqhUstNIwVo_IyAdDICylY0HNks7cO6zw92dwhXCITesMT7pNpNM9pEVHFJCVTL_R-EtzN6nDcCu1WqEDB6FhfcZOvms6tqo5_LSKT-fMunQ_u4g",
+        "signature": "SsGOCbLnTavIakUYuaAzxI78zsuBkGArdfSWVuzp8-53lkv5EC-1QfygnfqPieWtnxa6Qizx3InlgzdH4Rs7DQ",
+        "verifies": false
+      },
+      {
+        "name": "signed by another key (the share key alone is not enough)",
+        "message": "improvemess-habits-share:v1:write-sig\nhttps://habits.example.com/habits\n9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\n2\n084723888308934708575006657291598409693060654272711481412300\n158585780951736173157190013803370198175944679863226805195473\n3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\nv1.Ce-gwNQVBMgnFJU0Dbr0c5h7puKqO8EtcUOz4FXZhcSk2ZsbHvLtXzawACEl0pBgR6kKKmY4Cc1b0_Ydbw3IN9wxUyuJT8z80ijS9qn0ga1iwDa_1zDdhWIf3z9NV73ievci-DE6_BOQ5o8mntjIO_SeMvf3vig11uXmf5dk6w4aJPFiJXvg3Ws4fQhBleND-BHOSG3yhub19jVriE5714JCCu1ph3resYf1_65WAxerm17207tWDsJgjLLjKc9JxXAO9fqn2Mmu2Jz2NKoY_XUKgWp8Pyso9saX1jhqhUstNIwVo_IyAdDICylY0HNks7cO6zw92dwhXCITesMT7pNpNM9pEVHFJCVTL_R-EtzN6nDcCu1WqEDB6FhfcZOvms6tqo5_LSKT-fMunQ_u4g",
+        "signature": "QUYWOHK0gst1rp4rHmHhS8o4zFxbOgT-K8eToYU9TlTpBXwjgbRZTb0T56PoqelbGWkGLOLikdn_MNB8t_GjCA",
+        "verifies": false
+      }
+    ],
+    "negativeOpen": [
+      {
+        "name": "other share",
+        "aad": "improvemess-habits-share:v1:write:00000000-0000-4000-8000-000000000000:2:3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f",
+        "payload": "v1.Ce-gwNQVBMgnFJU0Dbr0c5h7puKqO8EtcUOz4FXZhcSk2ZsbHvLtXzawACEl0pBgR6kKKmY4Cc1b0_Ydbw3IN9wxUyuJT8z80ijS9qn0ga1iwDa_1zDdhWIf3z9NV73ievci-DE6_BOQ5o8mntjIO_SeMvf3vig11uXmf5dk6w4aJPFiJXvg3Ws4fQhBleND-BHOSG3yhub19jVriE5714JCCu1ph3resYf1_65WAxerm17207tWDsJgjLLjKc9JxXAO9fqn2Mmu2Jz2NKoY_XUKgWp8Pyso9saX1jhqhUstNIwVo_IyAdDICylY0HNks7cO6zw92dwhXCITesMT7pNpNM9pEVHFJCVTL_R-EtzN6nDcCu1WqEDB6FhfcZOvms6tqo5_LSKT-fMunQ_u4g",
+        "shareKeyHex": "d030c11bb3e3d0e19e345b96261a28ee7f6254db7f481803b5a8b9d672bb72e6",
+        "opened": "fails"
+      },
+      {
+        "name": "other key revision",
+        "aad": "improvemess-habits-share:v1:write:9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5:3:3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f",
+        "payload": "v1.Ce-gwNQVBMgnFJU0Dbr0c5h7puKqO8EtcUOz4FXZhcSk2ZsbHvLtXzawACEl0pBgR6kKKmY4Cc1b0_Ydbw3IN9wxUyuJT8z80ijS9qn0ga1iwDa_1zDdhWIf3z9NV73ievci-DE6_BOQ5o8mntjIO_SeMvf3vig11uXmf5dk6w4aJPFiJXvg3Ws4fQhBleND-BHOSG3yhub19jVriE5714JCCu1ph3resYf1_65WAxerm17207tWDsJgjLLjKc9JxXAO9fqn2Mmu2Jz2NKoY_XUKgWp8Pyso9saX1jhqhUstNIwVo_IyAdDICylY0HNks7cO6zw92dwhXCITesMT7pNpNM9pEVHFJCVTL_R-EtzN6nDcCu1WqEDB6FhfcZOvms6tqo5_LSKT-fMunQ_u4g",
+        "shareKeyHex": "d030c11bb3e3d0e19e345b96261a28ee7f6254db7f481803b5a8b9d672bb72e6",
+        "opened": "fails"
+      },
+      {
+        "name": "other request id",
+        "aad": "improvemess-habits-share:v1:write:9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5:2:11111111-1111-4111-8111-111111111111",
+        "payload": "v1.Ce-gwNQVBMgnFJU0Dbr0c5h7puKqO8EtcUOz4FXZhcSk2ZsbHvLtXzawACEl0pBgR6kKKmY4Cc1b0_Ydbw3IN9wxUyuJT8z80ijS9qn0ga1iwDa_1zDdhWIf3z9NV73ievci-DE6_BOQ5o8mntjIO_SeMvf3vig11uXmf5dk6w4aJPFiJXvg3Ws4fQhBleND-BHOSG3yhub19jVriE5714JCCu1ph3resYf1_65WAxerm17207tWDsJgjLLjKc9JxXAO9fqn2Mmu2Jz2NKoY_XUKgWp8Pyso9saX1jhqhUstNIwVo_IyAdDICylY0HNks7cO6zw92dwhXCITesMT7pNpNM9pEVHFJCVTL_R-EtzN6nDcCu1WqEDB6FhfcZOvms6tqo5_LSKT-fMunQ_u4g",
+        "shareKeyHex": "d030c11bb3e3d0e19e345b96261a28ee7f6254db7f481803b5a8b9d672bb72e6",
+        "opened": "fails"
+      },
+      {
+        "name": "AAD label of the other direction",
+        "aad": "improvemess-habits-share:v1:write-ack:9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5:2:3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f",
+        "payload": "v1.Ce-gwNQVBMgnFJU0Dbr0c5h7puKqO8EtcUOz4FXZhcSk2ZsbHvLtXzawACEl0pBgR6kKKmY4Cc1b0_Ydbw3IN9wxUyuJT8z80ijS9qn0ga1iwDa_1zDdhWIf3z9NV73ievci-DE6_BOQ5o8mntjIO_SeMvf3vig11uXmf5dk6w4aJPFiJXvg3Ws4fQhBleND-BHOSG3yhub19jVriE5714JCCu1ph3resYf1_65WAxerm17207tWDsJgjLLjKc9JxXAO9fqn2Mmu2Jz2NKoY_XUKgWp8Pyso9saX1jhqhUstNIwVo_IyAdDICylY0HNks7cO6zw92dwhXCITesMT7pNpNM9pEVHFJCVTL_R-EtzN6nDcCu1WqEDB6FhfcZOvms6tqo5_LSKT-fMunQ_u4g",
+        "shareKeyHex": "d030c11bb3e3d0e19e345b96261a28ee7f6254db7f481803b5a8b9d672bb72e6",
+        "opened": "fails"
+      },
+      {
+        "name": "other share key",
+        "aad": "improvemess-habits-share:v1:write:9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5:2:3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f",
+        "payload": "v1.Ce-gwNQVBMgnFJU0Dbr0c5h7puKqO8EtcUOz4FXZhcSk2ZsbHvLtXzawACEl0pBgR6kKKmY4Cc1b0_Ydbw3IN9wxUyuJT8z80ijS9qn0ga1iwDa_1zDdhWIf3z9NV73ievci-DE6_BOQ5o8mntjIO_SeMvf3vig11uXmf5dk6w4aJPFiJXvg3Ws4fQhBleND-BHOSG3yhub19jVriE5714JCCu1ph3resYf1_65WAxerm17207tWDsJgjLLjKc9JxXAO9fqn2Mmu2Jz2NKoY_XUKgWp8Pyso9saX1jhqhUstNIwVo_IyAdDICylY0HNks7cO6zw92dwhXCITesMT7pNpNM9pEVHFJCVTL_R-EtzN6nDcCu1WqEDB6FhfcZOvms6tqo5_LSKT-fMunQ_u4g",
+        "shareKeyHex": "13f33c7f157507391f5b069cf6f048f23b563c82c0ab02696164dadf8d8898bc",
+        "opened": "fails"
+      },
+      {
+        "name": "tampered payload",
+        "aad": "improvemess-habits-share:v1:write:9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5:2:3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f",
+        "payload": "v1.Ce-gwNQVBMgnFJU0Dbr0c5h7puKrO8EtcUOz4FXZhcSk2ZsbHvLtXzawACEl0pBgR6kKKmY4Cc1b0_Ydbw3IN9wxUyuJT8z80ijS9qn0ga1iwDa_1zDdhWIf3z9NV73ievci-DE6_BOQ5o8mntjIO_SeMvf3vig11uXmf5dk6w4aJPFiJXvg3Ws4fQhBleND-BHOSG3yhub19jVriE5714JCCu1ph3resYf1_65WAxerm17207tWDsJgjLLjKc9JxXAO9fqn2Mmu2Jz2NKoY_XUKgWp8Pyso9saX1jhqhUstNIwVo_IyAdDICylY0HNks7cO6zw92dwhXCITesMT7pNpNM9pEVHFJCVTL_R-EtzN6nDcCu1WqEDB6FhfcZOvms6tqo5_LSKT-fMunQ_u4g",
+        "shareKeyHex": "d030c11bb3e3d0e19e345b96261a28ee7f6254db7f481803b5a8b9d672bb72e6",
+        "opened": "fails"
+      }
+    ]
+  },
+  "writeAck": {
+    "server": "https://habits.example.com/habits",
+    "shareId": "9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5",
+    "keyRevision": 2,
+    "requestId": "3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f",
+    "shareKeyHex": "d030c11bb3e3d0e19e345b96261a28ee7f6254db7f481803b5a8b9d672bb72e6",
+    "nonceHex": "65a9ad6a7a69fba88129fea6",
+    "plaintext": "{\"v\":1,\"requestId\":\"3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\",\"status\":\"applied\",\"appliedValue\":2.5}",
+    "aad": "improvemess-habits-share:v1:write-ack:9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5:2:3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f",
+    "payload": "v1.Zamtanpp-6iBKf6mZd3dKwBI08edXrLIV1V5zeNI0eR82LkmFEud2xkTzpyl6agPqw-QNNzdDTHbgN7VPTO6Ag828GnAyNwvhpAHaxvcbzT_kGpopyQqNBzxfZzMdIpgq5CywXeXc3HrKWWEWXTnRJ0cVg0cFzDp8UGNkg",
+    "signerFingerprint": "158585780951736173157190013803370198175944679863226805195473",
+    "peerFingerprint": "084723888308934708575006657291598409693060654272711481412300",
+    "signerEd25519PublicKey": "vVM1BBdMcA75oBJVVwq8IHz1qYIKBZAFAGWk86EkWcU",
+    "message": "improvemess-habits-share:v1:write-ack-sig\nhttps://habits.example.com/habits\n9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\n2\n158585780951736173157190013803370198175944679863226805195473\n084723888308934708575006657291598409693060654272711481412300\n3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\nv1.Zamtanpp-6iBKf6mZd3dKwBI08edXrLIV1V5zeNI0eR82LkmFEud2xkTzpyl6agPqw-QNNzdDTHbgN7VPTO6Ag828GnAyNwvhpAHaxvcbzT_kGpopyQqNBzxfZzMdIpgq5CywXeXc3HrKWWEWXTnRJ0cVg0cFzDp8UGNkg",
+    "messageHex": "696d70726f76656d6573732d6861626974732d73686172653a76313a77726974652d61636b2d7369670a68747470733a2f2f6861626974732e6578616d706c652e636f6d2f6861626974730a39663865376436632d356234612d346633652d613264312d6330623961386637653664350a320a3135383538353738303935313733363137333135373139303031333830333337303139383137353934343637393836333232363830353139353437330a3038343732333838383330383933343730383537353030363635373239313539383430393639333036303635343237323731313438313431323330300a33663261396331652d376234642d346538612d396332662d3561366237633864396530660a76312e5a616d74616e70702d3669424b66366d5a6433644b7742493038656458724c49563156357a654e4930655238324c6b6d4645756432786b547a70796c3661675071772d514e4e7a6444544862674e375650544f364167383238476e41794e77766870414861787663627a545f6b47706f707951714e427a78665a7a4d644970677135437977586558633348724b5757455758546e524a306356673063467a44703855474e6b67",
+    "signature": "xIugs6vMrtGPL887-OQ4Rxdf_130QBVvkDqKAtRkGlaf-vYFHFzqTpSoqN6oFmq_krHHir4j3yQURxLsXtGgDQ",
+    "signatureHex": "c48ba0b3abccaed18f2fcf3bf8e43847175fff5df440156f903a8a02d4641a569ffaf6051c5cea4e94a8a8dea8166abf92b1c78abe23df24144712ec5ed1a00d",
+    "verifies": true,
+    "negativeSignature": [
+      {
+        "name": "other server",
+        "message": "improvemess-habits-share:v1:write-ack-sig\nhttps://other.example.org\n9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\n2\n158585780951736173157190013803370198175944679863226805195473\n084723888308934708575006657291598409693060654272711481412300\n3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\nv1.Zamtanpp-6iBKf6mZd3dKwBI08edXrLIV1V5zeNI0eR82LkmFEud2xkTzpyl6agPqw-QNNzdDTHbgN7VPTO6Ag828GnAyNwvhpAHaxvcbzT_kGpopyQqNBzxfZzMdIpgq5CywXeXc3HrKWWEWXTnRJ0cVg0cFzDp8UGNkg",
+        "signature": "xIugs6vMrtGPL887-OQ4Rxdf_130QBVvkDqKAtRkGlaf-vYFHFzqTpSoqN6oFmq_krHHir4j3yQURxLsXtGgDQ",
+        "verifies": false
+      },
+      {
+        "name": "other share",
+        "message": "improvemess-habits-share:v1:write-ack-sig\nhttps://habits.example.com/habits\n00000000-0000-4000-8000-000000000000\n2\n158585780951736173157190013803370198175944679863226805195473\n084723888308934708575006657291598409693060654272711481412300\n3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\nv1.Zamtanpp-6iBKf6mZd3dKwBI08edXrLIV1V5zeNI0eR82LkmFEud2xkTzpyl6agPqw-QNNzdDTHbgN7VPTO6Ag828GnAyNwvhpAHaxvcbzT_kGpopyQqNBzxfZzMdIpgq5CywXeXc3HrKWWEWXTnRJ0cVg0cFzDp8UGNkg",
+        "signature": "xIugs6vMrtGPL887-OQ4Rxdf_130QBVvkDqKAtRkGlaf-vYFHFzqTpSoqN6oFmq_krHHir4j3yQURxLsXtGgDQ",
+        "verifies": false
+      },
+      {
+        "name": "other key revision",
+        "message": "improvemess-habits-share:v1:write-ack-sig\nhttps://habits.example.com/habits\n9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\n3\n158585780951736173157190013803370198175944679863226805195473\n084723888308934708575006657291598409693060654272711481412300\n3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\nv1.Zamtanpp-6iBKf6mZd3dKwBI08edXrLIV1V5zeNI0eR82LkmFEud2xkTzpyl6agPqw-QNNzdDTHbgN7VPTO6Ag828GnAyNwvhpAHaxvcbzT_kGpopyQqNBzxfZzMdIpgq5CywXeXc3HrKWWEWXTnRJ0cVg0cFzDp8UGNkg",
+        "signature": "xIugs6vMrtGPL887-OQ4Rxdf_130QBVvkDqKAtRkGlaf-vYFHFzqTpSoqN6oFmq_krHHir4j3yQURxLsXtGgDQ",
+        "verifies": false
+      },
+      {
+        "name": "other signer fingerprint",
+        "message": "improvemess-habits-share:v1:write-ack-sig\nhttps://habits.example.com/habits\n9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\n2\n372120442702798843424679462564869050060919576755814501109328\n084723888308934708575006657291598409693060654272711481412300\n3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\nv1.Zamtanpp-6iBKf6mZd3dKwBI08edXrLIV1V5zeNI0eR82LkmFEud2xkTzpyl6agPqw-QNNzdDTHbgN7VPTO6Ag828GnAyNwvhpAHaxvcbzT_kGpopyQqNBzxfZzMdIpgq5CywXeXc3HrKWWEWXTnRJ0cVg0cFzDp8UGNkg",
+        "signature": "xIugs6vMrtGPL887-OQ4Rxdf_130QBVvkDqKAtRkGlaf-vYFHFzqTpSoqN6oFmq_krHHir4j3yQURxLsXtGgDQ",
+        "verifies": false
+      },
+      {
+        "name": "other peer fingerprint",
+        "message": "improvemess-habits-share:v1:write-ack-sig\nhttps://habits.example.com/habits\n9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\n2\n158585780951736173157190013803370198175944679863226805195473\n372120442702798843424679462564869050060919576755814501109328\n3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\nv1.Zamtanpp-6iBKf6mZd3dKwBI08edXrLIV1V5zeNI0eR82LkmFEud2xkTzpyl6agPqw-QNNzdDTHbgN7VPTO6Ag828GnAyNwvhpAHaxvcbzT_kGpopyQqNBzxfZzMdIpgq5CywXeXc3HrKWWEWXTnRJ0cVg0cFzDp8UGNkg",
+        "signature": "xIugs6vMrtGPL887-OQ4Rxdf_130QBVvkDqKAtRkGlaf-vYFHFzqTpSoqN6oFmq_krHHir4j3yQURxLsXtGgDQ",
+        "verifies": false
+      },
+      {
+        "name": "other request id",
+        "message": "improvemess-habits-share:v1:write-ack-sig\nhttps://habits.example.com/habits\n9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\n2\n158585780951736173157190013803370198175944679863226805195473\n084723888308934708575006657291598409693060654272711481412300\n11111111-1111-4111-8111-111111111111\nv1.Zamtanpp-6iBKf6mZd3dKwBI08edXrLIV1V5zeNI0eR82LkmFEud2xkTzpyl6agPqw-QNNzdDTHbgN7VPTO6Ag828GnAyNwvhpAHaxvcbzT_kGpopyQqNBzxfZzMdIpgq5CywXeXc3HrKWWEWXTnRJ0cVg0cFzDp8UGNkg",
+        "signature": "xIugs6vMrtGPL887-OQ4Rxdf_130QBVvkDqKAtRkGlaf-vYFHFzqTpSoqN6oFmq_krHHir4j3yQURxLsXtGgDQ",
+        "verifies": false
+      },
+      {
+        "name": "tampered payload",
+        "message": "improvemess-habits-share:v1:write-ack-sig\nhttps://habits.example.com/habits\n9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\n2\n158585780951736173157190013803370198175944679863226805195473\n084723888308934708575006657291598409693060654272711481412300\n3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\nv1.Zamtanpp-6iBKf6mZd3dKwBI08ecXrLIV1V5zeNI0eR82LkmFEud2xkTzpyl6agPqw-QNNzdDTHbgN7VPTO6Ag828GnAyNwvhpAHaxvcbzT_kGpopyQqNBzxfZzMdIpgq5CywXeXc3HrKWWEWXTnRJ0cVg0cFzDp8UGNkg",
+        "signature": "xIugs6vMrtGPL887-OQ4Rxdf_130QBVvkDqKAtRkGlaf-vYFHFzqTpSoqN6oFmq_krHHir4j3yQURxLsXtGgDQ",
+        "verifies": false
+      },
+      {
+        "name": "signature label of the other direction",
+        "message": "improvemess-habits-share:v1:write-sig\nhttps://habits.example.com/habits\n9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\n2\n158585780951736173157190013803370198175944679863226805195473\n084723888308934708575006657291598409693060654272711481412300\n3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\nv1.Zamtanpp-6iBKf6mZd3dKwBI08edXrLIV1V5zeNI0eR82LkmFEud2xkTzpyl6agPqw-QNNzdDTHbgN7VPTO6Ag828GnAyNwvhpAHaxvcbzT_kGpopyQqNBzxfZzMdIpgq5CywXeXc3HrKWWEWXTnRJ0cVg0cFzDp8UGNkg",
+        "signature": "xIugs6vMrtGPL887-OQ4Rxdf_130QBVvkDqKAtRkGlaf-vYFHFzqTpSoqN6oFmq_krHHir4j3yQURxLsXtGgDQ",
+        "verifies": false
+      },
+      {
+        "name": "signed by another key (the share key alone is not enough)",
+        "message": "improvemess-habits-share:v1:write-ack-sig\nhttps://habits.example.com/habits\n9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5\n2\n158585780951736173157190013803370198175944679863226805195473\n084723888308934708575006657291598409693060654272711481412300\n3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f\nv1.Zamtanpp-6iBKf6mZd3dKwBI08edXrLIV1V5zeNI0eR82LkmFEud2xkTzpyl6agPqw-QNNzdDTHbgN7VPTO6Ag828GnAyNwvhpAHaxvcbzT_kGpopyQqNBzxfZzMdIpgq5CywXeXc3HrKWWEWXTnRJ0cVg0cFzDp8UGNkg",
+        "signature": "ULoIVjrMdbGN0yasTXmlPOmzf8T3N2gXqwp3j29u7ZvevF74KJWvAcXorGBnVL8jx36l9eKi9lp0mY6cVr3ZDQ",
+        "verifies": false
+      }
+    ],
+    "negativeOpen": [
+      {
+        "name": "other share",
+        "aad": "improvemess-habits-share:v1:write-ack:00000000-0000-4000-8000-000000000000:2:3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f",
+        "payload": "v1.Zamtanpp-6iBKf6mZd3dKwBI08edXrLIV1V5zeNI0eR82LkmFEud2xkTzpyl6agPqw-QNNzdDTHbgN7VPTO6Ag828GnAyNwvhpAHaxvcbzT_kGpopyQqNBzxfZzMdIpgq5CywXeXc3HrKWWEWXTnRJ0cVg0cFzDp8UGNkg",
+        "shareKeyHex": "d030c11bb3e3d0e19e345b96261a28ee7f6254db7f481803b5a8b9d672bb72e6",
+        "opened": "fails"
+      },
+      {
+        "name": "other key revision",
+        "aad": "improvemess-habits-share:v1:write-ack:9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5:3:3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f",
+        "payload": "v1.Zamtanpp-6iBKf6mZd3dKwBI08edXrLIV1V5zeNI0eR82LkmFEud2xkTzpyl6agPqw-QNNzdDTHbgN7VPTO6Ag828GnAyNwvhpAHaxvcbzT_kGpopyQqNBzxfZzMdIpgq5CywXeXc3HrKWWEWXTnRJ0cVg0cFzDp8UGNkg",
+        "shareKeyHex": "d030c11bb3e3d0e19e345b96261a28ee7f6254db7f481803b5a8b9d672bb72e6",
+        "opened": "fails"
+      },
+      {
+        "name": "other request id",
+        "aad": "improvemess-habits-share:v1:write-ack:9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5:2:11111111-1111-4111-8111-111111111111",
+        "payload": "v1.Zamtanpp-6iBKf6mZd3dKwBI08edXrLIV1V5zeNI0eR82LkmFEud2xkTzpyl6agPqw-QNNzdDTHbgN7VPTO6Ag828GnAyNwvhpAHaxvcbzT_kGpopyQqNBzxfZzMdIpgq5CywXeXc3HrKWWEWXTnRJ0cVg0cFzDp8UGNkg",
+        "shareKeyHex": "d030c11bb3e3d0e19e345b96261a28ee7f6254db7f481803b5a8b9d672bb72e6",
+        "opened": "fails"
+      },
+      {
+        "name": "AAD label of the other direction",
+        "aad": "improvemess-habits-share:v1:write:9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5:2:3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f",
+        "payload": "v1.Zamtanpp-6iBKf6mZd3dKwBI08edXrLIV1V5zeNI0eR82LkmFEud2xkTzpyl6agPqw-QNNzdDTHbgN7VPTO6Ag828GnAyNwvhpAHaxvcbzT_kGpopyQqNBzxfZzMdIpgq5CywXeXc3HrKWWEWXTnRJ0cVg0cFzDp8UGNkg",
+        "shareKeyHex": "d030c11bb3e3d0e19e345b96261a28ee7f6254db7f481803b5a8b9d672bb72e6",
+        "opened": "fails"
+      },
+      {
+        "name": "other share key",
+        "aad": "improvemess-habits-share:v1:write-ack:9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5:2:3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f",
+        "payload": "v1.Zamtanpp-6iBKf6mZd3dKwBI08edXrLIV1V5zeNI0eR82LkmFEud2xkTzpyl6agPqw-QNNzdDTHbgN7VPTO6Ag828GnAyNwvhpAHaxvcbzT_kGpopyQqNBzxfZzMdIpgq5CywXeXc3HrKWWEWXTnRJ0cVg0cFzDp8UGNkg",
+        "shareKeyHex": "13f33c7f157507391f5b069cf6f048f23b563c82c0ab02696164dadf8d8898bc",
+        "opened": "fails"
+      },
+      {
+        "name": "tampered payload",
+        "aad": "improvemess-habits-share:v1:write-ack:9f8e7d6c-5b4a-4f3e-a2d1-c0b9a8f7e6d5:2:3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f",
+        "payload": "v1.Zamtanpp-6iBKf6mZd3dKwBI08ecXrLIV1V5zeNI0eR82LkmFEud2xkTzpyl6agPqw-QNNzdDTHbgN7VPTO6Ag828GnAyNwvhpAHaxvcbzT_kGpopyQqNBzxfZzMdIpgq5CywXeXc3HrKWWEWXTnRJ0cVg0cFzDp8UGNkg",
+        "shareKeyHex": "d030c11bb3e3d0e19e345b96261a28ee7f6254db7f481803b5a8b9d672bb72e6",
+        "opened": "fails"
+      }
+    ]
   }
 }
