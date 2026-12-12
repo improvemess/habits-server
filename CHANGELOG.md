@@ -1,3 +1,9 @@
+## [2.4.0](https://github.com/improvemess/habits-server/compare/v2.3.0...v2.4.0) (2026-12-12)
+
+### Features
+
+* per-friend write permission on a share ([#55](https://github.com/improvemess/habits-server/issues/55)) ([6c966af](https://github.com/improvemess/habits-server/commit/6c966af346d5a634bafc741ee1344cf0b9eaab16))
+
 ## [2.3.0](https://github.com/improvemess/habits-server/compare/v2.2.0...v2.3.0) (2026-12-12)
 
 ### Features
