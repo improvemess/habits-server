@@ -203,4 +203,14 @@ export const migrations: readonly string[] = [
   ALTER TABLE readers ADD COLUMN revoked_reason TEXT;
   CREATE INDEX readers_revoked ON readers(revoked_at);
   `,
+  // Emoji verification (docs/link-less-sharing.md 3.8 and 9.7): the commitment of the issuer,
+  // the value of the requester and the value the issuer reveals. Opaque strings for the server;
+  // they are deleted together with their code or request.
+  `
+  ALTER TABLE friend_codes ADD COLUMN sas_commitment TEXT;
+
+  ALTER TABLE friend_requests ADD COLUMN sas_commitment TEXT;
+  ALTER TABLE friend_requests ADD COLUMN sas_requester_nonce TEXT;
+  ALTER TABLE friend_requests ADD COLUMN sas_issuer_nonce TEXT;
+  `,
 ];

@@ -1,7 +1,8 @@
+import { type Application } from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { DAY, createHarness } from '../__tests__/harness.js';
-import { befriend, createCode, newPerson } from '../__tests__/friends.js';
+import { befriend, createCode, newPerson, type TestPerson } from '../__tests__/friends.js';
 import {
   TEST_SERVER,
   auth,
@@ -10,6 +11,7 @@ import {
   registrationBody,
   newKeys,
 } from '../__tests__/identity.js';
+import { runCleanup } from '../services/cleanup.js';
 
 const harness = (env: Record<string, string> = {}): ReturnType<typeof createHarness> =>
   createHarness({ PUBLIC_URL: TEST_SERVER, RATE_LIMIT_IDENTITIES: '1000', ...env });
@@ -183,6 +185,7 @@ describe('friend requests', () => {
           fingerprint: bob.identity.fingerprint,
           displayName: 'Bob',
         },
+        sas: null,
         createdAt: new Date(now()).toISOString(),
         expiresAt: new Date(now() + 7 * DAY).toISOString(),
       },
@@ -713,5 +716,186 @@ describe('registration still works after friends exist', () => {
   it('registers other keys', async () => {
     const { app } = harness();
     await request(app).post('/api/v1/identities').send(registrationBody(newKeys())).expect(201);
+  });
+});
+
+describe('emoji verification', () => {
+  const COMMITMENT = 'c'.repeat(43);
+  const REQUESTER = 'r'.repeat(43);
+  const ISSUER = 'i'.repeat(43);
+
+  const setup = async (
+    codeBody: Record<string, unknown> = { sasCommitment: COMMITMENT },
+    requestBody: Record<string, unknown> = { sasNonce: REQUESTER },
+  ): Promise<
+    ReturnType<typeof createHarness> & {
+      alice: TestPerson;
+      bob: TestPerson;
+      requestId: string;
+    }
+  > => {
+    const h = harness();
+    const alice = await newPerson(h.app);
+    const bob = await newPerson(h.app);
+    const code = await createCode(h.app, alice, codeBody);
+    const sent = await request(h.app)
+      .post(`/api/v1/friend-codes/${code}/requests`)
+      .set(...auth(bob.token))
+      .send(requestBody)
+      .expect(201);
+    return { ...h, alice, bob, requestId: sent.body.requestId as string };
+  };
+
+  const reveal = (
+    app: Application,
+    person: TestPerson,
+    requestId: string,
+    body: Record<string, unknown> = { sasNonce: ISSUER },
+  ): request.Test =>
+    request(app)
+      .post(`/api/v1/friend-requests/${requestId}/reveal`)
+      .set(...auth(person.token))
+      .send(body);
+
+  const sasSeenBy = async (app: Application, person: TestPerson): Promise<unknown> => {
+    const res = await request(app)
+      .get('/api/v1/friend-requests')
+      .set(...auth(person.token))
+      .expect(200);
+    return res.body.requests[0].sas;
+  };
+
+  it('relays commitment, requester value and reveal to both persons', async () => {
+    const h = harness();
+    const alice = await newPerson(h.app);
+    const bob = await newPerson(h.app);
+    const created = await request(h.app)
+      .post('/api/v1/friend-codes')
+      .set(...auth(alice.token))
+      .send({ sasCommitment: COMMITMENT })
+      .expect(201);
+    expect(created.body.sasCommitment).toBe(COMMITMENT);
+    const code = created.body.code as string;
+    const resolved = await request(h.app).get(`/api/v1/friend-codes/${code}`).expect(200);
+    expect(resolved.body.sasCommitment).toBe(COMMITMENT);
+    const sent = await request(h.app)
+      .post(`/api/v1/friend-codes/${code}/requests`)
+      .set(...auth(bob.token))
+      .send({ sasNonce: REQUESTER })
+      .expect(201);
+    const before = { commitment: COMMITMENT, requesterNonce: REQUESTER, issuerNonce: null };
+    expect(sent.body.sas).toEqual(before);
+    expect(await sasSeenBy(h.app, alice)).toEqual(before);
+
+    await reveal(h.app, alice, sent.body.requestId as string).expect(204);
+    const after = { ...before, issuerNonce: ISSUER };
+    expect(await sasSeenBy(h.app, alice)).toEqual(after);
+    expect(await sasSeenBy(h.app, bob)).toEqual(after);
+  });
+
+  it('sets the revealed value only once', async () => {
+    const { app, alice, bob, requestId } = await setup();
+    await reveal(app, alice, requestId).expect(204);
+    await reveal(app, alice, requestId).expect(204);
+    const other = await reveal(app, alice, requestId, { sasNonce: 'x'.repeat(43) }).expect(409);
+    expect(other.body.code).toBe('sas_already_revealed');
+    expect(await sasSeenBy(app, bob)).toMatchObject({ issuerNonce: ISSUER });
+  });
+
+  it('allows the reveal after accept, so the requester still gets it', async () => {
+    const { app, alice, bob, requestId } = await setup();
+    await request(app)
+      .post(`/api/v1/friend-requests/${requestId}/accept`)
+      .set(...auth(alice.token))
+      .expect(200);
+    await reveal(app, alice, requestId).expect(204);
+    expect(await sasSeenBy(app, bob)).toMatchObject({ issuerNonce: ISSUER });
+  });
+
+  it('lets only the identity that created the code reveal', async () => {
+    const { app, alice, bob, requestId } = await setup();
+    const byRequester = await reveal(app, bob, requestId).expect(404);
+    expect(byRequester.body.code).toBe('friend_request_not_found');
+    const stranger = await newPerson(app);
+    await reveal(app, stranger, requestId).expect(404);
+    const second = await registerIdentity(app, { endorser: alice.identity });
+    const otherDevice = { identity: second, token: await login(app, second) };
+    const res = await reveal(app, otherDevice, requestId).expect(409);
+    expect(res.body.code).toBe('sas_unavailable');
+    expect(await sasSeenBy(app, bob)).toMatchObject({ issuerNonce: null });
+  });
+
+  it('rejects a reveal for declined and expired requests and malformed values', async () => {
+    const declined = await setup();
+    await request(declined.app)
+      .post(`/api/v1/friend-requests/${declined.requestId}/decline`)
+      .set(...auth(declined.alice.token))
+      .expect(204);
+    const res = await reveal(declined.app, declined.alice, declined.requestId).expect(409);
+    expect(res.body.code).toBe('friend_request_not_pending');
+
+    const expired = await setup();
+    await reveal(expired.app, expired.alice, expired.requestId, {}).expect(400);
+    await reveal(expired.app, expired.alice, expired.requestId, { sasNonce: 'short' }).expect(400);
+    expired.advance(7 * DAY);
+    const token = await login(expired.app, expired.alice.identity);
+    const late = await reveal(
+      expired.app,
+      { identity: expired.alice.identity, token },
+      expired.requestId,
+    ).expect(410);
+    expect(late.body.code).toBe('friend_request_expired');
+  });
+
+  it('keeps clients without the feature working', async () => {
+    // old issuer, new requester: nothing to verify, the value is not kept
+    const oldIssuer = await setup({});
+    expect(await sasSeenBy(oldIssuer.app, oldIssuer.alice)).toBeNull();
+    const none = await reveal(oldIssuer.app, oldIssuer.alice, oldIssuer.requestId).expect(409);
+    expect(none.body.code).toBe('sas_unavailable');
+
+    // new issuer, old requester: the issuer sees that no value came and cannot reveal
+    const oldRequester = await setup({ sasCommitment: COMMITMENT }, {});
+    expect(await sasSeenBy(oldRequester.app, oldRequester.alice)).toEqual({
+      commitment: COMMITMENT,
+      requesterNonce: null,
+      issuerNonce: null,
+    });
+    const missing = await reveal(
+      oldRequester.app,
+      oldRequester.alice,
+      oldRequester.requestId,
+    ).expect(409);
+    expect(missing.body.code).toBe('sas_unavailable');
+    await request(oldRequester.app)
+      .post(`/api/v1/friend-requests/${oldRequester.requestId}/accept`)
+      .set(...auth(oldRequester.alice.token))
+      .expect(200);
+  });
+
+  it('rejects malformed commitments and values', async () => {
+    const { app } = harness();
+    const alice = await newPerson(app);
+    await request(app)
+      .post('/api/v1/friend-codes')
+      .set(...auth(alice.token))
+      .send({ sasCommitment: 'c'.repeat(44) })
+      .expect(400);
+    const code = await createCode(app, alice);
+    await request(app)
+      .post(`/api/v1/friend-codes/${code}/requests`)
+      .set(...auth((await newPerson(app)).token))
+      .send({ sasNonce: 'not base64url!' })
+      .expect(400);
+  });
+
+  it('deletes the values together with the code and the request', async () => {
+    const h = await setup();
+    await reveal(h.app, h.alice, h.requestId).expect(204);
+    h.advance(40 * DAY);
+    runCleanup(h.db, h.services.shares, h.config.retention, h.now());
+    for (const table of ['friend_codes', 'friend_requests']) {
+      expect(h.db.prepare(`SELECT count(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
+    }
   });
 });

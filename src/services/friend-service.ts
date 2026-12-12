@@ -21,7 +21,15 @@ export interface CreatedFriendCode {
   codeId: string;
   code: string;
   fingerprint: string;
+  sasCommitment: string | null;
   expiresAt: number;
+}
+
+/** The values of the emoji verification (spec 3.8), relayed unchanged and never checked. */
+export interface SasExchange {
+  commitment: string;
+  requesterNonce: string | null;
+  issuerNonce: string | null;
 }
 
 export interface OpenFriendCode {
@@ -38,6 +46,7 @@ export interface FriendRequestView {
   direction: 'incoming' | 'outgoing';
   state: RequestState;
   peer: PeerIdentity;
+  sas: SasExchange | null;
   createdAt: number;
   expiresAt: number;
 }
@@ -72,6 +81,7 @@ interface CodeRow {
   id: string;
   identity_id: string;
   display_name: string | null;
+  sas_commitment: string | null;
   created_at: number;
   expires_at: number;
   used_at: number | null;
@@ -85,6 +95,9 @@ interface RequestRow {
   requester_identity_id: string;
   requester_person_id: string;
   requester_display_name: string | null;
+  sas_commitment: string | null;
+  sas_requester_nonce: string | null;
+  sas_issuer_nonce: string | null;
   state: string;
   created_at: number;
   expires_at: number;
@@ -111,6 +124,12 @@ const peerOf = (identity: IdentityRow, displayName: string | null): PeerIdentity
   displayName,
 });
 
+const sasOf = (
+  commitment: string | null,
+  requesterNonce: string | null,
+  issuerNonce: string | null,
+): SasExchange | null => (commitment === null ? null : { commitment, requesterNonce, issuerNonce });
+
 const rateLimited = (): HttpError =>
   new HttpError(429, 'Too many requests, try again later', 'rate_limited');
 
@@ -134,6 +153,7 @@ export class FriendService {
     auth: IdentityAuth,
     displayName: string | undefined,
     ttlHours: number | undefined,
+    sasCommitment: string | undefined,
   ): CreatedFriendCode {
     return transaction(this.db, () => {
       const identity = this.activeIdentity(auth.identityId);
@@ -150,11 +170,26 @@ export class FriendService {
       const expiresAt = now + ttl;
       this.db
         .prepare(
-          `INSERT INTO friend_codes (id, code_hash, identity_id, display_name, created_at, expires_at)
-           VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO friend_codes (id, code_hash, identity_id, display_name, sas_commitment,
+             created_at, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(codeId, hashSecret(code), auth.identityId, displayName ?? null, now, expiresAt);
-      return { codeId, code, fingerprint: identity.fingerprint, expiresAt };
+        .run(
+          codeId,
+          hashSecret(code),
+          auth.identityId,
+          displayName ?? null,
+          sasCommitment ?? null,
+          now,
+          expiresAt,
+        );
+      return {
+        codeId,
+        code,
+        fingerprint: identity.fingerprint,
+        sasCommitment: sasCommitment ?? null,
+        expiresAt,
+      };
     });
   }
 
@@ -183,10 +218,15 @@ export class FriendService {
   }
 
   /** The issuer behind a code, without consuming it. */
-  public resolveCode(code: string): { issuer: PeerIdentity; expiresAt: number } {
+  public resolveCode(code: string): {
+    issuer: PeerIdentity;
+    sasCommitment: string | null;
+    expiresAt: number;
+  } {
     const row = this.usableCode(code);
     return {
       issuer: peerOf(this.activeIdentity(row.identity_id), row.display_name),
+      sasCommitment: row.sas_commitment,
       expiresAt: row.expires_at,
     };
   }
@@ -206,7 +246,8 @@ export class FriendService {
     auth: IdentityAuth,
     code: string,
     displayName: string | undefined,
-  ): { requestId: string; issuer: PeerIdentity; expiresAt: number } {
+    sasNonce: string | undefined,
+  ): { requestId: string; issuer: PeerIdentity; sas: SasExchange | null; expiresAt: number } {
     return transaction(this.db, () => {
       const row = this.usableCode(code);
       const issuer = this.activeIdentity(row.identity_id);
@@ -226,11 +267,14 @@ export class FriendService {
       }
       const requestId = randomUUID();
       const expiresAt = now + this.retention.friendRequestTtl;
+      // Without a commitment there is nothing to verify, so a value is not kept.
+      const requesterNonce = row.sas_commitment === null ? null : (sasNonce ?? null);
       this.db
         .prepare(
           `INSERT INTO friend_requests (id, issuer_identity_id, issuer_person_id, issuer_display_name,
-             requester_identity_id, requester_person_id, requester_display_name, state, created_at, expires_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+             requester_identity_id, requester_person_id, requester_display_name, sas_commitment,
+             sas_requester_nonce, state, created_at, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
         )
         .run(
           requestId,
@@ -240,11 +284,18 @@ export class FriendService {
           requester.id,
           requester.person_id,
           displayName ?? null,
+          row.sas_commitment,
+          requesterNonce,
           now,
           expiresAt,
         );
       this.db.prepare('UPDATE friend_codes SET used_at = ? WHERE id = ?').run(now, row.id);
-      return { requestId, issuer: peerOf(issuer, row.display_name), expiresAt };
+      return {
+        requestId,
+        issuer: peerOf(issuer, row.display_name),
+        sas: sasOf(row.sas_commitment, requesterNonce, null),
+        expiresAt,
+      };
     });
   }
 
@@ -271,11 +322,42 @@ export class FriendService {
         direction: view,
         state: this.requestState(row),
         peer: peerOf(peer, incoming ? row.requester_display_name : row.issuer_display_name),
+        sas: sasOf(row.sas_commitment, row.sas_requester_nonce, row.sas_issuer_nonce),
         createdAt: row.created_at,
         expiresAt: row.expires_at,
       });
     }
     return views;
+  }
+
+  /**
+   * Stores the value the issuer reveals for the emoji verification. It can be set only once, and
+   * only by the identity that created the code, because only that device committed to it. The
+   * server does not check it against the commitment: clients do (spec 3.8).
+   */
+  public revealSas(auth: IdentityAuth, requestId: string, sasNonce: string): void {
+    transaction(this.db, () => {
+      const row = this.ownRequest(requestId, (r) => r.issuer_person_id === auth.personId);
+      const state = this.requestState(row);
+      if (state === 'expired') throw gone('Friend request has expired', 'friend_request_expired');
+      // Also after accept, so that a requester is never left without the value.
+      if (state !== 'pending' && state !== 'accepted') {
+        throw conflict('Friend request is not pending', 'friend_request_not_pending');
+      }
+      if (
+        row.issuer_identity_id !== auth.identityId ||
+        row.sas_commitment === null ||
+        row.sas_requester_nonce === null
+      ) {
+        throw conflict('No emoji verification for this request', 'sas_unavailable');
+      }
+      if (row.sas_issuer_nonce !== null && row.sas_issuer_nonce !== sasNonce) {
+        throw conflict('Another value was revealed already', 'sas_already_revealed');
+      }
+      this.db
+        .prepare('UPDATE friend_requests SET sas_issuer_nonce = ? WHERE id = ?')
+        .run(sasNonce, row.id);
+    });
   }
 
   /** The issuer confirms: the friendship becomes active. */
@@ -468,13 +550,19 @@ export class FriendService {
     return row.state as RequestState;
   }
 
-  /** A request the caller may decide on, which is still pending. */
-  private pendingRequest(requestId: string, mine: (row: RequestRow) => boolean): RequestRow {
+  /** A request of the caller; anybody else's is unknown. */
+  private ownRequest(requestId: string, mine: (row: RequestRow) => boolean): RequestRow {
     const row = this.db.prepare('SELECT * FROM friend_requests WHERE id = ?').get(requestId) as
       RequestRow | undefined;
     if (row === undefined || !mine(row)) {
       throw notFound('Friend request not found', 'friend_request_not_found');
     }
+    return row;
+  }
+
+  /** A request the caller may decide on, which is still pending. */
+  private pendingRequest(requestId: string, mine: (row: RequestRow) => boolean): RequestRow {
+    const row = this.ownRequest(requestId, mine);
     const state = this.requestState(row);
     if (state === 'expired') throw gone('Friend request has expired', 'friend_request_expired');
     if (state !== 'pending') {

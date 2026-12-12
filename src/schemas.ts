@@ -96,10 +96,14 @@ export const discoverySchema = z
     version: z.string().meta({ description: 'Server version' }),
     features: z.array(z.string()).optional().meta({
       description:
-        'Optional features this server supports. `friends-v1`: link-less sharing with identities, friends and sealed key grants (docs/link-less-sharing.md). Older servers and the legacy discovery path omit this field.',
+        'Optional features this server supports. `friends-v1`: link-less sharing with identities, friends and sealed key grants (docs/link-less-sharing.md). `friends-sas-v1`: the server relays the values of the emoji verification of friends. Older servers and the legacy discovery path omit this field.',
     }),
   })
-  .meta({ examples: [{ apiVersions: ['v1'], version: '1.0.0', features: ['friends-v1'] }] });
+  .meta({
+    examples: [
+      { apiVersions: ['v1'], version: '1.0.0', features: ['friends-v1', 'friends-sas-v1'] },
+    ],
+  });
 
 // --- owners & devices ---
 
@@ -554,6 +558,38 @@ const EXAMPLE_REQUEST_ID = '7d1e2f3a-4b5c-4d6e-8f70-819293a4b5c6';
 const EXAMPLE_FRIENDSHIP_ID = 'e3a1b2c4-d5e6-4f70-8192-a3b4c5d6e7f8';
 const EXAMPLE_FRIEND_FINGERPRINT = '158585780951736173157190013803370198175944679863226805195473';
 
+const EXAMPLE_SAS_COMMITMENT = 'lWs4ZMKMSEvxkXfFn_vROd8g9MT1my0zafxhTzlZv3s';
+const EXAMPLE_SAS_REQUESTER_NONCE = '5IU9NzTB6Z0vgxucx2LNsGjo3ugnEYCv5vSizgyNGgU';
+const EXAMPLE_SAS_ISSUER_NONCE = 'rns9MYkAIUxd7gR0jh8Im7EUS0m_IdhysA1ikfML5-Y';
+
+/** Commitment or value of the emoji verification: 32 bytes, opaque for the server. */
+const sasValue = (description: string): z.ZodString =>
+  z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{43}$/, { message: 'must be 32 bytes as base64url without padding' })
+    .meta({ description });
+
+const sasCommitmentResult = z.string().nullable().meta({
+  description:
+    'Commitment of the issuer for the emoji verification (spec section 3.8), `null` if it sent none',
+});
+
+const sasExchangeSchema = z
+  .object({
+    commitment: z.string().meta({ description: 'Commitment of the issuer' }),
+    requesterNonce: z.string().nullable().meta({
+      description: 'Value of the requester, `null` if it did not take part',
+    }),
+    issuerNonce: z.string().nullable().meta({
+      description: 'Value the issuer revealed, `null` until then',
+    }),
+  })
+  .nullable()
+  .meta({
+    description:
+      'Emoji verification (spec section 3.8); `null` if the code had no commitment. Relayed unchanged: the server cannot vouch for it.',
+  });
+
 const peerIdentitySchema = z.object({
   identityId: uuidV4,
   x25519PublicKey: publicKey('X25519'),
@@ -581,8 +617,13 @@ export const createFriendCodeSchema = z
       description:
         'Lifetime of the code in hours, up to 168. Default: `FRIEND_CODE_TTL_HOURS` (24).',
     }),
+    sasCommitment: sasValue(
+      'Commitment of the issuer for the emoji verification (spec section 3.8). Set only here.',
+    ).optional(),
   })
-  .meta({ examples: [{ displayName: 'Alice', ttlHours: 24 }] });
+  .meta({
+    examples: [{ displayName: 'Alice', ttlHours: 24, sasCommitment: EXAMPLE_SAS_COMMITMENT }],
+  });
 
 export const friendCodeCreatedSchema = z
   .object({
@@ -593,6 +634,7 @@ export const friendCodeCreatedSchema = z
         'Friends link of form A without fragment. The app appends `#fp=<fingerprint>&v=1`.',
     }),
     fingerprint: fingerprintSchema.meta({ description: 'Fingerprint of the issuing identity' }),
+    sasCommitment: sasCommitmentResult,
     expiresAt: timestamp,
   })
   .meta({
@@ -602,6 +644,7 @@ export const friendCodeCreatedSchema = z
         code: EXAMPLE_CODE,
         url: `https://habits.example.com/habits/friend/${EXAMPLE_CODE}`,
         fingerprint: EXAMPLE_FRIEND_FINGERPRINT,
+        sasCommitment: EXAMPLE_SAS_COMMITMENT,
         expiresAt: '2026-12-02T10:00:00.000Z',
       },
     ],
@@ -634,16 +677,37 @@ export const friendCodesSchema = z
   });
 
 export const resolvedFriendCodeSchema = z
-  .object({ issuer: peerIdentitySchema, expiresAt: timestamp })
-  .meta({ examples: [{ issuer: EXAMPLE_PEER, expiresAt: '2026-12-02T10:00:00.000Z' }] });
+  .object({
+    issuer: peerIdentitySchema,
+    sasCommitment: sasCommitmentResult,
+    expiresAt: timestamp,
+  })
+  .meta({
+    examples: [
+      {
+        issuer: EXAMPLE_PEER,
+        sasCommitment: EXAMPLE_SAS_COMMITMENT,
+        expiresAt: '2026-12-02T10:00:00.000Z',
+      },
+    ],
+  });
 
 export const createFriendRequestSchema = z
   .object({
     displayName: label.optional().meta({
       description: 'Label the issuer sees for the requester (at most 40 characters)',
     }),
+    sasNonce: sasValue(
+      'Random value of the requester for the emoji verification (spec section 3.8), new for every request. Ignored if the code has no commitment.',
+    ).optional(),
   })
-  .meta({ examples: [{ displayName: 'Bob' }] });
+  .meta({ examples: [{ displayName: 'Bob', sasNonce: EXAMPLE_SAS_REQUESTER_NONCE }] });
+
+export const revealSasSchema = z
+  .object({
+    sasNonce: sasValue('The value the issuer committed to when it created the friend code'),
+  })
+  .meta({ examples: [{ sasNonce: EXAMPLE_SAS_ISSUER_NONCE }] });
 
 const requestStateSchema = z.enum(['pending', 'accepted', 'declined', 'cancelled', 'expired']);
 
@@ -652,6 +716,7 @@ export const friendRequestCreatedSchema = z
     requestId: uuidV4,
     state: z.literal('pending'),
     issuer: peerIdentitySchema,
+    sas: sasExchangeSchema,
     expiresAt: timestamp,
   })
   .meta({
@@ -660,6 +725,11 @@ export const friendRequestCreatedSchema = z
         requestId: EXAMPLE_REQUEST_ID,
         state: 'pending',
         issuer: EXAMPLE_PEER,
+        sas: {
+          commitment: EXAMPLE_SAS_COMMITMENT,
+          requesterNonce: EXAMPLE_SAS_REQUESTER_NONCE,
+          issuerNonce: null,
+        },
         expiresAt: '2026-12-08T10:00:00.000Z',
       },
     ],
@@ -680,6 +750,7 @@ export const friendRequestsSchema = z
         direction: z.enum(['incoming', 'outgoing']),
         state: requestStateSchema,
         peer: peerIdentitySchema,
+        sas: sasExchangeSchema,
         createdAt: timestamp,
         expiresAt: timestamp,
       }),
@@ -694,6 +765,11 @@ export const friendRequestsSchema = z
             direction: 'incoming',
             state: 'pending',
             peer: { ...EXAMPLE_PEER, displayName: 'Bob' },
+            sas: {
+              commitment: EXAMPLE_SAS_COMMITMENT,
+              requesterNonce: EXAMPLE_SAS_REQUESTER_NONCE,
+              issuerNonce: EXAMPLE_SAS_ISSUER_NONCE,
+            },
             createdAt: '2026-12-01T10:00:00.000Z',
             expiresAt: '2026-12-08T10:00:00.000Z',
           },

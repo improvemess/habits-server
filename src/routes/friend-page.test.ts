@@ -82,6 +82,19 @@ describe('GET /friend/{code}', () => {
     expect(open('&kind=robot')).toBe(person);
   });
 
+  it('passes the sas=1 hint on as the last parameter and drops any other value', async () => {
+    const { app } = harness();
+    const code = await createCode(app, await newPerson(app));
+    const page = (await request(app).get(`/friend/${code}`).expect(200)).text;
+    const open = (hints: string): string =>
+      openLink(page, `https://habits.example.com/friend/${code}#fp=${FP}&v=1${hints}`).href;
+    const person = `improvemess-habits://friend?s=https%3A%2F%2Fhabits.example.com&c=${code}&fp=${FP}&v=1`;
+
+    expect(open('&sas=1')).toBe(`${person}&sas=1`);
+    expect(open('&sas=1&kind=mcp')).toBe(`${person}&kind=mcp&sas=1`);
+    expect(open('&sas=2')).toBe(person);
+  });
+
   it('shows used, expired and unknown codes with their status', async () => {
     const { app, advance } = harness();
     const alice = await newPerson(app);
@@ -123,6 +136,7 @@ describe('GET /friend/{code}', () => {
     );
     const { code } = prefixed.services.friends.createCode(
       { kind: 'identity', identityId: issuer.identityId, personId: issuer.personId },
+      undefined,
       undefined,
       undefined,
     );

@@ -24,7 +24,11 @@ describe('system endpoints', () => {
   it('GET /.well-known/improvemess-habits-server', async () => {
     const { app } = createHarness();
     const res = await request(app).get('/.well-known/improvemess-habits-server').expect(200);
-    expect(res.body).toEqual({ apiVersions: ['v1'], version: 'dev', features: ['friends-v1'] });
+    expect(res.body).toEqual({
+      apiVersions: ['v1'],
+      version: 'dev',
+      features: ['friends-v1', 'friends-sas-v1'],
+    });
   });
 
   it('still answers discovery on the legacy path for older apps', async () => {
