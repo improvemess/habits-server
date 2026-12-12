@@ -69,6 +69,19 @@ describe('GET /friend/{code}', () => {
     expect(odd.hint).toBe(true);
   });
 
+  it('passes the kind=mcp hint on to the app link and drops any other kind', async () => {
+    const { app } = harness();
+    const code = await createCode(app, await newPerson(app));
+    const page = (await request(app).get(`/friend/${code}`).expect(200)).text;
+    const open = (kind: string): string =>
+      openLink(page, `https://habits.example.com/friend/${code}#fp=${FP}&v=1${kind}`).href;
+    const person = `improvemess-habits://friend?s=https%3A%2F%2Fhabits.example.com&c=${code}&fp=${FP}&v=1`;
+
+    expect(open('&kind=mcp')).toBe(`${person}&kind=mcp`);
+    expect(open('')).toBe(person);
+    expect(open('&kind=robot')).toBe(person);
+  });
+
   it('shows used, expired and unknown codes with their status', async () => {
     const { app, advance } = harness();
     const alice = await newPerson(app);
