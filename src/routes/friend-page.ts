@@ -125,7 +125,7 @@ function page(
   );
 }
 
-/** The landing page of friends links of form A (`/friend/<code>`), next to `/invite/<code>`. */
+/** The landing page of friends links of form A (`/friend/<code>`). */
 export function createFriendPageRouter(
   friends: FriendService,
   appUrl: string,

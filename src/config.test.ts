@@ -7,7 +7,6 @@ describe('loadConfig', () => {
   it('uses the confirmed default retention periods', () => {
     const config = loadConfig({});
     expect(config.retention).toEqual({
-      inviteTtl: 7 * DAY,
       tombstone: 30 * DAY,
       shareInactiveAfter: 90 * DAY,
       shareDeleteAfter: 365 * DAY,

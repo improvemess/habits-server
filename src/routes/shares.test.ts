@@ -3,10 +3,9 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import {
   DAY,
-  addReader,
+  addInviteReader,
   bearer,
   createHarness,
-  createInvite,
   createOwner,
   createShare,
   entry,
@@ -110,7 +109,7 @@ describe('shares', () => {
     const { app, advance } = createHarness();
     const owner = await createOwner(app);
     const shareId = await createShare(app, owner);
-    const reader = await addReader(app, owner, shareId);
+    const reader = addInviteReader(app, shareId);
     const status = async (): Promise<string> =>
       (
         await request(app)
@@ -319,15 +318,13 @@ describe('ending a share', () => {
       .set('Authorization', auth)
       .send({ entries: [entry('2026-01-01', 'v1.YQ', '2026-01-01T10:00:00Z', owner.deviceId)] })
       .expect(200);
-    const reader = await addReader(app, owner, shareId);
-    await createInvite(app, owner, shareId);
+    const reader = addInviteReader(app, shareId);
 
     await request(app).delete(`/api/v1/shares/${shareId}`).set('Authorization', auth).expect(204);
 
     const count = (table: string): number =>
       (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
     expect(count('entries')).toBe(0);
-    expect(count('invites')).toBe(0);
     const res = await request(app)
       .get(`/api/v1/shares/${shareId}`)
       .set('Authorization', bearer(reader.readerToken))
@@ -358,10 +355,6 @@ describe('ending a share', () => {
       .send({ entries: [entry('2026-01-01', 'v1.YQ', '2026-01-01T10:00:00Z', owner.deviceId)] })
       .expect(410);
     await request(app)
-      .post(`/api/v1/shares/${shareId}/invites`)
-      .set('Authorization', auth)
-      .expect(410);
-    await request(app)
       .get(`/api/v1/shares/${shareId}/readers`)
       .set('Authorization', auth)
       .expect(410);
@@ -373,8 +366,8 @@ describe('readers', () => {
     const { app } = createHarness();
     const owner = await createOwner(app);
     const shareId = await createShare(app, owner);
-    const anna = await addReader(app, owner, shareId, 'Anna');
-    const ben = await addReader(app, owner, shareId, 'Ben');
+    const anna = addInviteReader(app, shareId, 'Anna');
+    const ben = addInviteReader(app, shareId, 'Ben');
     const auth = bearer(owner.deviceToken);
 
     const list = await request(app)
@@ -408,7 +401,7 @@ describe('readers', () => {
     const { app } = createHarness();
     const owner = await createOwner(app);
     const shareId = await createShare(app, owner);
-    const reader = await addReader(app, owner, shareId);
+    const reader = addInviteReader(app, shareId);
     const auth = bearer(reader.readerToken);
     await request(app).delete('/api/v1/subscriptions/self').set('Authorization', auth).expect(204);
     await request(app).get(`/api/v1/shares/${shareId}`).set('Authorization', auth).expect(401);
@@ -429,7 +422,7 @@ describe('readers', () => {
     const owner = await createOwner(app);
     const mine = await createShare(app, owner);
     const other = await createShare(app, owner);
-    const reader = await addReader(app, owner, mine);
+    const reader = addInviteReader(app, mine);
     await request(app)
       .get(`/api/v1/shares/${other}`)
       .set('Authorization', bearer(reader.readerToken))
@@ -440,7 +433,7 @@ describe('readers', () => {
     const { app } = createHarness();
     const owner = await createOwner(app);
     const shareId = await createShare(app, owner);
-    const reader = await addReader(app, owner, shareId);
+    const reader = addInviteReader(app, shareId);
     const auth = bearer(reader.readerToken);
     const writes = [
       request(app).post('/api/v1/shares').send({ meta: 'v1.YQ' }),
@@ -449,7 +442,6 @@ describe('readers', () => {
         .put(`/api/v1/shares/${shareId}/entries`)
         .send({ entries: [entry('2026-01-01', 'v1.YQ', '2026-01-01T10:00:00Z', randomUUID())] }),
       request(app).delete(`/api/v1/shares/${shareId}`),
-      request(app).post(`/api/v1/shares/${shareId}/invites`),
       request(app).get(`/api/v1/shares/${shareId}/readers`),
       request(app).delete(`/api/v1/shares/${shareId}/readers/${reader.readerId}`),
       request(app).post('/api/v1/heartbeat'),
