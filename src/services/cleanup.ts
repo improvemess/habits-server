@@ -27,6 +27,7 @@ export interface CleanupResult {
   friendshipsDeleted: number;
   identitiesDeleted: number;
   grantsDeleted: number;
+  writeRequestsDeleted: number;
   ownersDeleted: number;
 }
 
@@ -51,6 +52,8 @@ export interface CleanupResult {
  *   them any more
  * - grants not redeemed: expire after `grant` (until a day later they answer `grant_expired`),
  *   redeemed ones are kept as an empty marker for `tombstone`
+ * - write requests: unanswered ones are deleted after `writeRequest`, answered ones `writeAck`
+ *   after the last answer
  */
 export function runCleanup(
   db: Database,
@@ -121,6 +124,12 @@ export function runCleanup(
          WHERE (redeemed_at IS NULL AND expires_at <= ?) OR (redeemed_at IS NOT NULL AND redeemed_at <= ?)`,
       )
       .run(now - CODE_GRACE_MS, now - retention.tombstone);
+    const writeRequests = db
+      .prepare(
+        `DELETE FROM write_requests
+         WHERE (acked_at IS NULL AND created_at <= ?) OR acked_at <= ?`,
+      )
+      .run(now - retention.writeRequest, now - retention.writeAck);
     const owners = db
       .prepare(
         `DELETE FROM owners
@@ -144,6 +153,7 @@ export function runCleanup(
       friendshipsDeleted: Number(friendships.changes),
       identitiesDeleted: Number(identities.changes),
       grantsDeleted: Number(grants.changes),
+      writeRequestsDeleted: Number(writeRequests.changes),
       ownersDeleted: Number(owners.changes),
     };
   });

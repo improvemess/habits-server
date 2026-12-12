@@ -40,6 +40,8 @@ Every signed message contains the server base URL. **Set `PUBLIC_URL`** (includi
 
 Friends are read-only by default. The owner allows one friend to submit write requests for one habit with `PUT /api/v1/shares/{shareId}/friends/{friendshipId}/write` and takes it back with `DELETE`. Removing the access of the friend, ending the friendship or ending the share removes the permission too. A reader sees it as `permissions` in `GET /api/v1/shares/{shareId}`.
 
+With the permission, a friend's device submits a sealed and signed write request (`POST /api/v1/shares/{shareId}/write-requests`, identity session) and reads the answers with `GET` on the same path. The owner's devices fetch what is open with `GET /api/v1/write-requests?state=pending` and answer with `POST /api/v1/write-requests/{writeRequestId}/ack`. The server only relays ciphertext and checks permission and signatures; the owner's phone decides. See section 17 of the specification.
+
 ## Self-hosting
 
 The image is published as `ghcr.io/improvemess/habits-server` (tags: `latest`, `X.Y.Z`, `X.Y`).
@@ -88,6 +90,8 @@ All settings are environment variables; see [.env.example](.env.example).
 | `DATABASE_PATH` | `./data/habits.db` (`/data/habits.db` in Docker) | SQLite file. A `uhabits.db` from before the rename in the same directory is renamed to `habits.db` on start. |
 | `APP_DOWNLOAD_URL` | GitHub releases of Improvemess Habits | Link shown on the friends link landing page |
 | `ANDROID_APP_LINKS` | *(empty)* | Android apps for `/.well-known/assetlinks.json`, see [Android App Links](#android-app-links); empty = `404` |
+| `MAX_PENDING_WRITE_REQUESTS` | `100` | Unanswered write requests per share |
+| `RATE_LIMIT_WRITES` | `60` | Write requests per hour, identity and share |
 | `RATE_LIMIT_API` | `600` | Requests per 15 minutes and IP for `/api` |
 | `RATE_LIMIT_SECRETS` | `20` | **Failed** attempts per 15 minutes and IP on endpoints that check secrets |
 | `RATE_LIMIT_IDENTITIES` | `10` | Registrations of identities per 15 minutes and IP (every request counts) |
@@ -124,6 +128,8 @@ Link-less sharing (see the [spec](docs/link-less-sharing.md#11-retention-and-con
 | Friend request pending | Expires after **7 days**; decided and expired requests stay visible for **30 days** | `FRIEND_REQUEST_TTL_DAYS=7`, `TOMBSTONE_RETENTION_DAYS=30` |
 | Ended friendship | Tombstone for **30 days**, so both persons see what happened | `TOMBSTONE_RETENTION_DAYS=30` |
 | Grant not redeemed | Expires after **90 days** (long enough for recipients that fetch their inbox rarely), deleted a day later; a redeemed grant keeps only an empty marker for **30 days** | `GRANT_RETENTION_DAYS=90`, `TOMBSTONE_RETENTION_DAYS=30` |
+| Write request not answered | Deleted **14 days** after it arrived; also when the permission or access ends and at a key rotation | `WRITE_REQUEST_RETENTION_DAYS=14` |
+| Write request answered | Deleted **7 days** after the last answer, or when the share or friendship ends | `WRITE_ACK_RETENTION_DAYS=7` |
 | Identity key not used | Expires after **12 months** without a login or an authenticated request. Grants for it are deleted; when it was the last device of its person, the friendships end with `identity_expired` (tombstone for **30 days**) and their readers are revoked at once. The key row is deleted once nothing refers to it | `IDENTITY_RETENTION_DAYS=365` |
 
 A share whose owner disappears becomes a tombstone first, so friends see "ended" for another 30 days before it goes.

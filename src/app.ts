@@ -19,12 +19,14 @@ import { type ServerUrl } from './routes/server-url.js';
 import { createSharesRouter } from './routes/shares.js';
 import { createSubscriptionsRouter } from './routes/subscriptions.js';
 import { createSystemRouter } from './routes/system.js';
+import { createWriteRequestsRouter } from './routes/write-requests.js';
 import { type TokenAuthenticator, createAuthenticator } from './services/auth.js';
 import { FriendService } from './services/friend-service.js';
 import { GrantService } from './services/grant-service.js';
 import { IdentityService } from './services/identity-service.js';
 import { OwnerService } from './services/owner-service.js';
 import { ShareService } from './services/share-service.js';
+import { WriteRequestService } from './services/write-request-service.js';
 
 export interface Services {
   owners: OwnerService;
@@ -32,6 +34,7 @@ export interface Services {
   identities: IdentityService;
   friends: FriendService;
   grants: GrantService;
+  writeRequests: WriteRequestService;
   /** Resolves any bearer token (device, reader, identity session). */
   auth: TokenAuthenticator;
 }
@@ -46,6 +49,7 @@ export function createServices(db: Database, config: Config, clock: Clock = syst
     identities,
     friends: new FriendService(db, clock, config.retention, config.friends, identities),
     grants: new GrantService(db, clock, config.retention, identities, shares),
+    writeRequests: new WriteRequestService(db, clock, config.friends, identities),
     auth: createAuthenticator(owners, identities),
   };
 }
@@ -110,6 +114,10 @@ export function createRouters(
     {
       prefix: '/api/v1',
       router: createGrantsRouter(services.auth, services.grants, serverUrl, secretLimit),
+    },
+    {
+      prefix: '/api/v1',
+      router: createWriteRequestsRouter(services.auth, services.writeRequests, serverUrl),
     },
   ];
 }

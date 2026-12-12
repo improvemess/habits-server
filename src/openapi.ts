@@ -8,12 +8,13 @@ import { openApiPaths as ownersPaths } from './routes/owners.js';
 import { openApiPaths as sharesPaths } from './routes/shares.js';
 import { openApiPaths as subscriptionsPaths } from './routes/subscriptions.js';
 import { appVersion, openApiPaths as systemPaths } from './routes/system.js';
+import { openApiPaths as writeRequestsPaths } from './routes/write-requests.js';
 import { errorSchema } from './schemas.js';
 
 const DESCRIPTION = `
 Server for sharing single habits of [Improvemess Habits](https://github.com/improvemess/habits)
-with a small circle of friends. Only the owner checks a habit off; friends can only read it.
-There are no accounts and no e-mail addresses.
+with a small circle of friends. Only the owner checks a habit off; friends can only read it,
+unless the owner allows a friend to ask for entries (write requests). There are no accounts and no e-mail addresses.
 
 ## Flow
 
@@ -31,6 +32,13 @@ There are no accounts and no e-mail addresses.
    \`POST /api/v1/inbox/{grantId}/redeem\`, which returns a read-only *reader token*.
 7. **Read**: \`GET /api/v1/shares/{shareId}?since=<revision>\` returns master data and the
    entries changed since the last call.
+
+## Write requests
+
+A friend with write permission submits a sealed and signed request
+(\`POST /api/v1/shares/{shareId}/write-requests\`); the owner's devices fetch the pending ones
+(\`GET /api/v1/write-requests\`), decide, and answer with a sealed and signed acknowledgement.
+The server only relays.
 
 ## End-to-end encryption
 
@@ -87,6 +95,10 @@ export function buildOpenApiSpec(basePath: string): OpenAPIV3_1.Document {
         description:
           'Sealed share keys for friends: upload, inbox and redemption into a reader token',
       },
+      {
+        name: 'Write requests',
+        description: 'Entries a friend asks to record, and the answers of the owner',
+      },
       { name: 'System', description: 'Health, version and discovery' },
     ],
     components: {
@@ -124,6 +136,7 @@ export function buildOpenApiSpec(basePath: string): OpenAPIV3_1.Document {
       friendsPaths,
       friendPagePaths,
       grantsPaths,
+      writeRequestsPaths,
     ),
   };
 }

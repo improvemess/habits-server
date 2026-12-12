@@ -171,6 +171,48 @@ export const grantSignatureMessage = (
     grant,
   );
 
+/** Signed by the sender's device over a sealed write request (spec 17.3). */
+export const writeSignatureMessage = (
+  serverUrl: string,
+  shareId: string,
+  keyRevision: number,
+  senderFingerprint: string,
+  ownerFingerprint: string,
+  requestId: string,
+  payload: string,
+): string =>
+  message(
+    'write-sig',
+    serverUrl,
+    shareId,
+    String(keyRevision),
+    senderFingerprint,
+    ownerFingerprint,
+    requestId,
+    payload,
+  );
+
+/** Signed by an owner device over a sealed acknowledgement (spec 17.5). */
+export const writeAckSignatureMessage = (
+  serverUrl: string,
+  shareId: string,
+  keyRevision: number,
+  ownerDeviceFingerprint: string,
+  senderFingerprint: string,
+  requestId: string,
+  payload: string,
+): string =>
+  message(
+    'write-ack-sig',
+    serverUrl,
+    shareId,
+    String(keyRevision),
+    ownerDeviceFingerprint,
+    senderFingerprint,
+    requestId,
+    payload,
+  );
+
 const GRANT_PATTERN = /^g1\.[A-Za-z0-9_-]{123}$/;
 
 /** True if the string is a grant of the form `g1.` + base64url of exactly 92 bytes (spec 3.3). */

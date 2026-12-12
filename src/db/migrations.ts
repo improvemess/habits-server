@@ -224,4 +224,28 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX share_writers_friendship ON share_writers(friendship_id);
   `,
+  // Write requests (spec section 17): sealed and signed requests of a friend, relayed until the
+  // owner has answered, and the sealed answer. Opaque to the server; pending while acked_at is NULL.
+  `
+  CREATE TABLE write_requests (
+    id                 TEXT PRIMARY KEY,
+    share_id           TEXT NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+    request_id         TEXT NOT NULL,
+    sender_identity_id TEXT NOT NULL REFERENCES identities(id) ON DELETE CASCADE,
+    friendship_id      TEXT NOT NULL REFERENCES friendships(id) ON DELETE CASCADE,
+    key_revision       INTEGER NOT NULL,
+    payload            TEXT NOT NULL,
+    signature          TEXT NOT NULL,
+    created_at         INTEGER NOT NULL,
+    ack_identity_id    TEXT,
+    ack_key_revision   INTEGER,
+    ack_payload        TEXT,
+    ack_signature      TEXT,
+    acked_at           INTEGER,
+    UNIQUE (share_id, request_id)
+  );
+  CREATE INDEX write_requests_sender ON write_requests(sender_identity_id);
+  CREATE INDEX write_requests_friendship ON write_requests(friendship_id);
+  CREATE INDEX write_requests_created ON write_requests(created_at);
+  `,
 ];

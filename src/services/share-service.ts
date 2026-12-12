@@ -5,7 +5,7 @@ import { type Database, transaction } from '../db/database.js';
 import { conflict, gone, notFound } from '../errors.js';
 import { type EntryInput, type SharePermission, type ShareStatus } from '../schemas.js';
 import { type Auth, type DeviceAuth, type ReaderAuth } from './auth.js';
-import { revokeReaders } from './friend-lifecycle.js';
+import { dropPendingWriteRequests, revokeReaders } from './friend-lifecycle.js';
 
 interface ShareRow {
   id: string;
@@ -242,6 +242,16 @@ export class ShareService {
                              AND r.revoked_at IS NULL)`,
         )
         .run(shareId, readerId);
+      // neither the removed device nor a friend who lost the permission has pending requests
+      this.db
+        .prepare(
+          `DELETE FROM write_requests
+           WHERE share_id = ? AND acked_at IS NULL
+             AND (sender_identity_id = (SELECT identity_id FROM readers WHERE id = ?)
+               OR friendship_id NOT IN
+                 (SELECT friendship_id FROM share_writers WHERE share_id = write_requests.share_id))`,
+        )
+        .run(shareId, readerId);
     });
   }
 
@@ -312,6 +322,7 @@ export class ShareService {
       }
       const revision = this.syncRevision(shareId) + 1;
       this.db.prepare('DELETE FROM entries WHERE share_id = ?').run(shareId);
+      dropPendingWriteRequests(this.db, { column: 'share_id', value: shareId });
       this.db
         .prepare(
           'UPDATE shares SET meta = ?, key_revision = ?, revision = ?, updated_at = ? WHERE id = ?',
@@ -323,7 +334,19 @@ export class ShareService {
 
   /** The friend cancels their own subscription; the token stops working. */
   public unsubscribe(auth: ReaderAuth): void {
-    this.db.prepare('DELETE FROM readers WHERE id = ?').run(auth.readerId);
+    transaction(this.db, () => {
+      const reader = this.db
+        .prepare('SELECT identity_id FROM readers WHERE id = ?')
+        .get(auth.readerId) as { identity_id: string | null } | undefined;
+      if (typeof reader?.identity_id === 'string') {
+        dropPendingWriteRequests(this.db, {
+          column: 'sender_identity_id',
+          value: reader.identity_id,
+          shareId: auth.shareId,
+        });
+      }
+      this.db.prepare('DELETE FROM readers WHERE id = ?').run(auth.readerId);
+    });
   }
 
   /** Turns a share into a tombstone. Used by `end` and by the cleanup job. */
@@ -331,6 +354,7 @@ export class ShareService {
     this.db.prepare('DELETE FROM entries WHERE share_id = ?').run(shareId);
     this.db.prepare('DELETE FROM grants WHERE share_id = ?').run(shareId);
     this.db.prepare('DELETE FROM share_writers WHERE share_id = ?').run(shareId);
+    this.db.prepare('DELETE FROM write_requests WHERE share_id = ?').run(shareId);
     this.db.prepare('UPDATE readers SET display_name = NULL WHERE share_id = ?').run(shareId);
     this.db
       .prepare(
@@ -385,6 +409,7 @@ export class ShareService {
     this.db
       .prepare('DELETE FROM share_writers WHERE share_id = ? AND friendship_id = ?')
       .run(shareId, friendshipId);
+    dropPendingWriteRequests(this.db, { column: 'friendship_id', value: friendshipId, shareId });
   }
 
   /** A hint for the client; invite readers have no friendship and can never write. */

@@ -84,6 +84,10 @@ const envSchema = z.object({
   MAX_PENDING_REQUESTS: z.coerce.number().int().positive().default(20),
   MAX_FRIENDS_PER_PERSON: z.coerce.number().int().positive().default(200),
   RATE_LIMIT_FRIEND_REQUESTS: z.coerce.number().int().positive().default(10),
+  MAX_PENDING_WRITE_REQUESTS: z.coerce.number().int().positive().default(100),
+  RATE_LIMIT_WRITES: z.coerce.number().int().positive().default(60),
+  WRITE_REQUEST_RETENTION_DAYS: days(14),
+  WRITE_ACK_RETENTION_DAYS: days(7),
 });
 
 /** Retention periods in milliseconds. */
@@ -101,6 +105,10 @@ export interface Retention {
   grant: number;
   /** How long an identity may stay unused before it expires. */
   identity: number;
+  /** How long a write request waits for its answer. */
+  writeRequest: number;
+  /** How long an answered write request is kept after the last answer. */
+  writeAck: number;
 }
 
 /** Limits and lifetimes of link-less sharing (identities, friends, grants). */
@@ -113,6 +121,10 @@ export interface FriendsConfig {
   maxFriendCodesPerIdentity: number;
   maxPendingRequests: number;
   maxFriendsPerPerson: number;
+  /** Unanswered write requests per share. */
+  maxPendingWriteRequests: number;
+  /** Write requests per hour, identity and share. */
+  writesPerHour: number;
 }
 
 export interface Config {
@@ -157,6 +169,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       friendRequestTtl: e.FRIEND_REQUEST_TTL_DAYS * DAY_MS,
       grant: e.GRANT_RETENTION_DAYS * DAY_MS,
       identity: e.IDENTITY_RETENTION_DAYS * DAY_MS,
+      writeRequest: e.WRITE_REQUEST_RETENTION_DAYS * DAY_MS,
+      writeAck: e.WRITE_ACK_RETENTION_DAYS * DAY_MS,
     },
     friends: {
       challengeTtl: e.CHALLENGE_TTL_SECONDS * 1000,
@@ -165,6 +179,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       maxFriendCodesPerIdentity: e.MAX_FRIEND_CODES_PER_IDENTITY,
       maxPendingRequests: e.MAX_PENDING_REQUESTS,
       maxFriendsPerPerson: e.MAX_FRIENDS_PER_PERSON,
+      maxPendingWriteRequests: e.MAX_PENDING_WRITE_REQUESTS,
+      writesPerHour: e.RATE_LIMIT_WRITES,
     },
     cleanupInterval: e.CLEANUP_INTERVAL_HOURS * HOUR_MS,
     rateLimit: {
