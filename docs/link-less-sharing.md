@@ -859,7 +859,7 @@ created_at, last_used_at, expired_at), `challenges`, `sessions` (token hash), `f
 hash), `friend_requests`, `friendships` (person_a, person_b, state, ended_reason, timestamps), `grants`
 (recipient identity, share, key_revision, sealed string, sender id and signature, created_at,
 redeemed_at), plus on `shares` the column `key_revision` (default 1) and on `readers` the columns
-`identity_id`, `friendship_id`, `key_revision`, `revoked_at`, `revoked_reason`, `expired_at`. Reader
+`identity_id`, `friendship_id`, `key_revision`, `revoked_at`, `revoked_reason`. Reader
 rows of revoked or expired readers keep only the token hash and the reason until the tombstone
 period ends.
 
@@ -878,7 +878,7 @@ its current shape without code. Codes are **stable API**; messages are not.
 | 401 | `signature_invalid` | Challenge, registration, endorsement or grant signature does not verify. The challenge is spent |
 | 401 | `session_expired` | The session token is expired: create a new challenge and session |
 | 401 | `access_revoked` | A reader token was revoked (by the sharer, a friendship end or a re-grant). Show "access removed", offer to delete the share locally |
-| 401 | `reader_expired` | A reader token was removed by retention (section 11). Ask the sharer to share again |
+| 401 | `reader_expired` | A reader token was removed by retention (section 11); answered for `TOMBSTONE_RETENTION_DAYS`, afterwards the token is unknown (`401` without code). Ask the sharer to share again |
 | 404 | `identity_not_found` | Unknown identity, or not part of this person or friendship |
 | 404 | `challenge_not_found` | Unknown or already used challenge |
 | 404 | `friend_code_not_found` | Unknown or deleted code |
@@ -931,7 +931,7 @@ README table; defaults in bold.
 | Grant redeemed | Ciphertext deleted at redeem | none |
 | Identity not used | Expires after **12 months** without session creation or identity request; grants for it are deleted, friendships end with `identity_expired` | `IDENTITY_RETENTION_DAYS=365` |
 | Ended friendship, revoked or expired reader | Tombstone for **30 days**, so peers see why | `TOMBSTONE_RETENTION_DAYS=30` (existing) |
-| Reader token from a grant | Deleted after **6 months** only if neither the reader nor its identity was used in that time (the identity's use refreshes it), then answers `reader_expired` | `READER_RETENTION_DAYS=180` (existing) |
+| Reader token | Expires after **6 months** only if neither the reader nor its identity was used in that time (the identity's use refreshes it). Its token answers `reader_expired` for `TOMBSTONE_RETENTION_DAYS`, then it is unknown | `READER_RETENTION_DAYS=180` (existing) |
 | Challenge, session | Challenge **120 s**, session **15 min** | `CHALLENGE_TTL_SECONDS=120`, `SESSION_TTL_MINUTES=15` |
 
 Limits (defaults): `MAX_FRIEND_CODES_PER_IDENTITY=5`, `MAX_PENDING_REQUESTS=20`,
@@ -1144,7 +1144,7 @@ here. This section is part of the specification.
 | Re-grant | Redeeming a grant revokes the earlier reader of the same device and share (reason `regranted`): its token answers `access_revoked` |
 | `key_rotated` | Answered by `GET /shares/{id}` only; `DELETE /subscriptions/self` still works for a stale reader. The order of checks is the one of section 10: unknown token `401`, revoked `401`, stale `409` |
 | Rotation request | `POST /shares/{id}/key-rotation` with `keyRevision` (at least 2, must be current + 1, else `key_revision_conflict`) and `meta` in the usual `v1.` shape. It replaces `meta`, deletes all entries, sets the new revision and advances the sync revision by one. Pending grants of older revisions stay (see 7.3); the sharer cannot upload new ones for the old revision any more (`key_revision_conflict`) |
-| `reader_expired` | Not implemented: a reader removed by the "reader not used" rule is simply unknown (`401` without code) |
+| `reader_expired` | A reader removed by the "reader not used" rule becomes a tombstone like a revoked one (`revoked_reason` `expired`, display name cleared, not listed any more, cannot be revoked again). This needs no new column, so `readers.expired_at` of 9.6 does not exist. The tombstone period starts with the cleanup run that expires the reader. Readers deleted before this are simply unknown |
 | Use of an identity | `last_used_at` is set at registration, at every successful session creation and at every authenticated identity request (including the inbox). Being named by a friend, resolving a code or having a reader read does not count. The cleanup job expires an identity whose `last_used_at` is `IDENTITY_RETENTION_DAYS` old |
 | Expiring an identity | The same procedure as removing a device (`DELETE /identities/{id}`): sessions, challenges, open codes and grants addressed to it are deleted, the row is marked expired and stays. When it was the last active device of its person, all friendships of the person end with `identity_expired` and its pending requests are cancelled; friends see `state: ended, endedReason: identity_expired` and the peer device with `state: expired`. A sharer who tries to upload grants to such a friendship gets `410 identity_expired` (not `friendship_ended`); `GET /friendships/{id}` keeps answering `friendship_ended` |
 | Deleting key rows | An expired identity row is deleted after `TOMBSTONE_RETENTION_DAYS` only if its person has no active device and no friendship, request, reader or pending grant refers to it. Until then friends can still verify endorsement chains. Readers keep their `identityId`, so a grant reader is not mistaken for a reader from an earlier invite link |

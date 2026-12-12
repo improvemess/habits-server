@@ -4,6 +4,9 @@ import { type Database } from '../db/database.js';
 export type RevokedReason =
   'friendship_removed' | 'identity_expired' | 'access_removed' | 'regranted';
 
+/** Tombstone reason of a reader removed by retention; its token answers `reader_expired`. */
+export const EXPIRED_REASON = 'expired';
+
 /** What a revocation selects: the readers whose `column` equals `value`, optionally of one share. */
 export interface ReaderSelector {
   column: 'friendship_id' | 'id' | 'identity_id';
@@ -28,6 +31,22 @@ export function revokeReaders(
        WHERE revoked_at IS NULL AND ${selector.column} = ? AND (? IS NULL OR share_id = ?)`,
     )
     .run(now, reason, selector.value, selector.shareId ?? null, selector.shareId ?? null);
+  return Number(result.changes);
+}
+
+/**
+ * Turns the readers that were not used since `unusedSince` into tombstones. A reader of a grant
+ * counts as used while its device identity is used (spec section 11). Returns how many expired.
+ */
+export function expireUnusedReaders(db: Database, unusedSince: number, now: number): number {
+  const result = db
+    .prepare(
+      `UPDATE readers SET revoked_at = ?, revoked_reason = ?, display_name = NULL
+       WHERE revoked_at IS NULL AND last_seen_at <= ?
+         AND NOT EXISTS (SELECT 1 FROM identities i
+                         WHERE i.id = readers.identity_id AND i.last_used_at > ?)`,
+    )
+    .run(now, EXPIRED_REASON, unusedSince, unusedSince);
   return Number(result.changes);
 }
 

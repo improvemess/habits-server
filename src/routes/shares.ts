@@ -56,7 +56,8 @@ const shareOperations = mergePaths(
       'returned in their latest state per day. Once ended, `status` is `ended`, `meta` is',
       '`null` and `entries` is empty; after the tombstone is cleaned up (30 days) the share',
       'answers 404 and reader tokens stop working. A reader token whose access was removed',
-      'answers `401 access_revoked`; one issued for an older key revision answers',
+      'answers `401 access_revoked`, one that expired because it was not used `401 reader_expired`',
+      '(both for 30 days, afterwards a plain `401`); one issued for an older key revision answers',
       '`409 key_rotated` and receives no ciphertext until the sharer grants the new key.',
     ].join(' '),
     auth: 'deviceOrReader',
@@ -65,7 +66,7 @@ const shareOperations = mergePaths(
     responses: { 200: { description: 'Share', schema: shareSchema } },
     errors: {
       400: 'Invalid `since`',
-      401: 'Missing or invalid token, or the access of this reader was removed (`access_revoked`)',
+      401: 'Missing or invalid token, access of this reader removed (`access_revoked`) or expired (`reader_expired`)',
       404: 'Share not found or not accessible with this token',
       409: 'The share key was rotated and this reader still holds an older revision (`key_rotated`)',
     },

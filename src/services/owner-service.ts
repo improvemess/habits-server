@@ -4,6 +4,7 @@ import { type Database, transaction } from '../db/database.js';
 import { conflict, notFound, unauthorized } from '../errors.js';
 import { DEVICE_TOKEN_PREFIX, READER_TOKEN_PREFIX, hashSecret, newToken } from '../secrets.js';
 import { type Auth, type DeviceAuth } from './auth.js';
+import { EXPIRED_REASON } from './friend-lifecycle.js';
 
 interface OwnerRow {
   id: string;
@@ -21,6 +22,7 @@ interface ReaderRow {
   share_id: string;
   key_revision: number;
   revoked_at: number | null;
+  revoked_reason: string | null;
 }
 
 export interface CreatedOwner {
@@ -132,9 +134,15 @@ export class OwnerService {
     }
     if (token.startsWith(READER_TOKEN_PREFIX)) {
       const reader = this.db
-        .prepare('SELECT id, share_id, key_revision, revoked_at FROM readers WHERE token_hash = ?')
+        .prepare(
+          `SELECT id, share_id, key_revision, revoked_at, revoked_reason FROM readers
+           WHERE token_hash = ?`,
+        )
         .get(hashSecret(token)) as ReaderRow | undefined;
       if (reader === undefined) return undefined;
+      if (reader.revoked_reason === EXPIRED_REASON) {
+        throw unauthorized('This access expired because it was not used', 'reader_expired');
+      }
       if (reader.revoked_at !== null) {
         throw unauthorized('Access to this share was removed', 'access_revoked');
       }

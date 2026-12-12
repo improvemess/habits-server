@@ -1,7 +1,7 @@
 import { type Clock } from '../clock.js';
 import { type Retention } from '../config.js';
 import { type Database, transaction } from '../db/database.js';
-import { expireIdentity } from './friend-lifecycle.js';
+import { expireIdentity, expireUnusedReaders } from './friend-lifecycle.js';
 import { type ShareService } from './share-service.js';
 
 /** Grace period before an owner without devices and shares is removed. */
@@ -16,6 +16,7 @@ const CODE_GRACE_MS = 24 * 60 * 60 * 1000;
 export interface CleanupResult {
   tombstonesDeleted: number;
   sharesEnded: number;
+  readersExpired: number;
   readersDeleted: number;
   devicesDeleted: number;
   challengesDeleted: number;
@@ -35,8 +36,8 @@ export interface CleanupResult {
  * - ended shares: content is already gone; the tombstone goes after `tombstone`
  * - no heartbeat from any owner device for `shareDeleteAfter`: the share ends
  *   (status `inactive` already after `shareInactiveAfter`, computed on read)
- * - reader tokens not used for `reader`: deleted; revoked readers (tombstones that answer
- *   `access_revoked`) go after `tombstone`
+ * - reader tokens not used for `reader`: become tombstones that answer `reader_expired`; those
+ *   and revoked readers (`access_revoked`) are deleted after `tombstone`
  * - device tokens not used for `device`: deleted
  * - owners with neither devices nor shares: deleted
  * - login challenges past their expiry: deleted; identity sessions a day after their expiry
@@ -74,16 +75,10 @@ export function runCleanup(
     const tombstones = db
       .prepare('DELETE FROM shares WHERE ended_at IS NOT NULL AND ended_at <= ?')
       .run(now - retention.tombstone);
-    // a reader of a grant counts as used while its device identity is used (spec section 11)
+    const expiredReaders = expireUnusedReaders(db, now - retention.reader, now);
     const readers = db
-      .prepare(
-        `DELETE FROM readers
-         WHERE (revoked_at IS NULL AND last_seen_at <= ?
-                AND NOT EXISTS (SELECT 1 FROM identities i
-                                WHERE i.id = readers.identity_id AND i.last_used_at > ?))
-            OR (revoked_at IS NOT NULL AND revoked_at <= ?)`,
-      )
-      .run(now - retention.reader, now - retention.reader, now - retention.tombstone);
+      .prepare('DELETE FROM readers WHERE revoked_at <= ?')
+      .run(now - retention.tombstone);
     const devices = db
       .prepare('DELETE FROM devices WHERE last_seen_at <= ?')
       .run(now - retention.device);
@@ -138,6 +133,7 @@ export function runCleanup(
     return {
       tombstonesDeleted: Number(tombstones.changes),
       sharesEnded: stale.length,
+      readersExpired: expiredReaders,
       readersDeleted: Number(readers.changes),
       devicesDeleted: Number(devices.changes),
       challengesDeleted: Number(challenges.changes),

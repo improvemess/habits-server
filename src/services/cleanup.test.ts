@@ -111,9 +111,39 @@ describe('cleanup', () => {
       .set('Authorization', bearer(active.readerToken))
       .expect(200);
     h.advance(80 * DAY);
-    expect(cleanup(h).readersDeleted).toBe(1);
-    const rows = h.db.prepare('SELECT display_name FROM readers').all();
+    expect(cleanup(h).readersExpired).toBe(1);
+    const rows = h.db.prepare('SELECT display_name FROM readers WHERE revoked_at IS NULL').all();
     expect(rows).toEqual([{ display_name: 'active' }]);
+  });
+
+  it('answers reader_expired for an expired reader until its tombstone is deleted', async () => {
+    const h = createHarness();
+    const owner = await createOwner(h.app);
+    const shareId = await createShare(h.app, owner);
+    const reader = await addInviteReader(h.app, shareId);
+    const read = (): request.Test =>
+      request(h.app)
+        .get(`/api/v1/shares/${shareId}`)
+        .set('Authorization', bearer(reader.readerToken));
+
+    h.advance(180 * DAY);
+    expect(cleanup(h).readersExpired).toBe(1);
+    expect((await read().expect(401)).body.code).toBe('reader_expired');
+    const list = await request(h.app)
+      .get(`/api/v1/shares/${shareId}/readers`)
+      .set('Authorization', bearer(owner.deviceToken))
+      .expect(200);
+    expect(list.body.readers).toEqual([]);
+    await request(h.app)
+      .delete(`/api/v1/shares/${shareId}/readers/${reader.readerId}`)
+      .set('Authorization', bearer(owner.deviceToken))
+      .expect(404);
+
+    h.advance(30 * DAY - 1);
+    expect(cleanup(h).readersDeleted).toBe(0);
+    h.advance(1);
+    expect(cleanup(h).readersDeleted).toBe(1);
+    expect((await read().expect(401)).body.code).toBeUndefined();
   });
 
   it('deletes inactive devices after 12 months and keeps the owner while one is active', async () => {
