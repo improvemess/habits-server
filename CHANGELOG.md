@@ -1,3 +1,9 @@
+## [2.3.0](https://github.com/improvemess/habits-server/compare/v2.2.0...v2.3.0) (2026-12-12)
+
+### Features
+
+* friends link landing page in the new design ([#51](https://github.com/improvemess/habits-server/issues/51)) ([069cba4](https://github.com/improvemess/habits-server/commit/069cba4e5857de671553d7d00db166eff3b6ccf2))
+
 ## [2.2.0](https://github.com/improvemess/habits-server/compare/v2.1.0...v2.2.0) (2026-12-12)
 
 ### Features
