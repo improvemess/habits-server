@@ -1,3 +1,18 @@
+## [2.0.0](https://github.com/improvemess/habits-server/compare/v1.8.0...v2.0.0) (2026-12-12)
+
+### ⚠ BREAKING CHANGES
+
+* POST /api/v1/shares/{shareId}/invites, POST /api/v1/invites/{code}/redeem,
+the landing page /invite/{code} and INVITE_TTL_DAYS are removed. Reader tokens issued for
+invites keep working and can still be revoked; no data is dropped.
+
+Co-authored-by: Oliver Lorenz <oliver.lorenz@example.com>
+Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+
+### Features
+
+* remove habit invite links, friends and grants are the only way to share ([#40](https://github.com/improvemess/habits-server/issues/40)) ([f4a9cac](https://github.com/improvemess/habits-server/commit/f4a9cacfdcfd61a89107061ec44469d046b05a59))
+
 ## [1.8.0](https://github.com/improvemess/habits-server/compare/v1.7.0...v1.8.0) (2026-12-11)
 
 ### Features
