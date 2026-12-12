@@ -1,3 +1,9 @@
+## [2.2.0](https://github.com/improvemess/habits-server/compare/v2.1.0...v2.2.0) (2026-12-12)
+
+### Features
+
+* relay commitment and reveal for the emoji verification ([#50](https://github.com/improvemess/habits-server/issues/50)) ([4ae17e1](https://github.com/improvemess/habits-server/commit/4ae17e1a8a543660de8ca9450f7cd82f2c4d2b2d)), closes [#47](https://github.com/improvemess/habits-server/issues/47)
+
 ## [2.1.0](https://github.com/improvemess/habits-server/compare/v2.0.0...v2.1.0) (2026-12-12)
 
 ### Features
