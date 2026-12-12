@@ -537,6 +537,12 @@ Rules for all forms:
   of the **issuer's identity** (section 3.2), `v` the format version (`1`). `s` and the others are
   percent-encoded as `application/x-www-form-urlencoded` (what `URLSearchParams` produces); parsers
   decode.
+- **Optional `kind`:** `kind=mcp` says that the issuer is an MCP server rather than a person, so that
+  the app can word its screens accordingly. Without `kind` the issuer is a person, and any other value
+  counts as absent. It is **only a display hint and not trusted**: anybody can add or remove it, so it
+  must never change what is verified, confirmed or shared. It sits next to the other parameters, in the
+  fragment of forms A and B (`...&v=1&kind=mcp`) and in the query of form C. The version stays `v=1`,
+  because parsers ignore parameters they do not know.
 - In the https forms the parameters are in the **fragment**, so they never reach any server log or
   `Referer` of the host. Form C has no host and uses a query.
 - **Form A resolution:** `s` is not repeated, it is the page's origin and base path (everything
@@ -563,7 +569,7 @@ Rules for all forms:
   `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `robots: noindex`, `de`/`en`).
 - States by status: valid 200, used 410 (`friend_code_used`), expired 410 (`friend_code_expired`),
   unknown 404 (`friend_code_not_found`); the state is derived from the code hash like `inviteState`.
-- For a valid code, JavaScript reads `fp` and `v` from the fragment, derives the server base URL from
+- For a valid code, JavaScript reads `fp`, `v` and `kind` from the fragment, derives the server base URL from
   `location` and shows "Open in Improvemess Habits", which links to form C
   (`improvemess-habits://friend?s=<base>&c=<code>&fp=<fp>&v=<v>`), plus the app download link. A
   missing `fp` in the fragment is allowed (the link still works, the app asks for a manual
@@ -601,7 +607,7 @@ while implementing the landing page:
 | Topic | Decision |
 | --- | --- |
 | Code shape | `[A-Za-z0-9_-]{16,64}` (issued codes have 22 characters). A path segment of another shape is `unknown` (404) without a database lookup |
-| Page script | Reads `fp` and `v` from the fragment. A `fp` that is not exactly 60 digits is dropped (the app then asks for a manual comparison), a `v` that is not 1 to 3 digits becomes `1`; a well-formed unknown `v` is passed on unchanged, because only the app may reject a version. Form C is built with `URLSearchParams` in the order `s`, `c`, `fp`, `v` |
+| Page script | Reads `fp`, `v` and `kind` from the fragment. Only `kind=mcp` is passed on, as the last parameter. A `fp` that is not exactly 60 digits is dropped (the app then asks for a manual comparison), a `v` that is not 1 to 3 digits becomes `1`; a well-formed unknown `v` is passed on unchanged, because only the app may reject a version. Form C is built with `URLSearchParams` in the order `s`, `c`, `fp`, `v`, `kind` |
 | What the page shows | Only the state of the code and the generic request text. No issuer name, no fingerprint, no server-side data of a person; a missing `fp` shows a hint that the fingerprint has to be compared in person |
 | Hardening | Shared with the invite page (`src/routes/landing-page.ts`): CSP with a nonce, no external resources, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `noindex`, `de`/`en` by `Accept-Language` |
 | Rate limit | The page counts failed attempts (unknown, used, expired) against `RATE_LIMIT_SECRETS`, like `GET /friend-codes/{code}`; a valid view never counts. The invite page is unchanged and has no limit |
@@ -1024,7 +1030,7 @@ friend whose identity key lives in its vault.
   a long-lived credential at habits-server.
 - **Friends link.** The user opens `/friend` on the MCP server, which creates a friend code through the
   API (a client, signed in with its identity session) and shows form B of the link
-  (`https://<mcp>/friend#s=<habits-server>&c=...&fp=...&v=1`, a page of the MCP server's own origin
+  (`https://<mcp>/friend#s=<habits-server>&c=...&fp=...&v=1&kind=mcp`, a page of the MCP server's own origin
   that points at the habits-server in `s`) and a QR code. The Habits app opens it (App Link on a
   known host, else form C), resolves the code on `s` and sends the request.
 - **Confirmation.** The request is confirmed **by the user on the MCP server's page** while their

@@ -20,9 +20,10 @@ export const openApiPaths = mergePaths(
     description: [
       'Small HTML page that the friends link (form A of the spec, section 8) opens in a browser.',
       'It shows no content, no person and no issuer name. In the browser, JavaScript reads the',
-      'fingerprint and version from the fragment (`#fp=<fingerprint>&v=1`, never sent to the',
-      'server), derives the server base from the page address and offers an "open in app" link',
-      `with the custom scheme \`${APP_SCHEME}://friend?s=<server-base>&c=<code>&fp=<fingerprint>&v=<version>\``,
+      'fingerprint, version and the optional `kind=mcp` hint from the fragment',
+      '(`#fp=<fingerprint>&v=1`, never sent to the server), derives the server base from the page',
+      'address and offers an "open in app" link',
+      `with the custom scheme \`${APP_SCHEME}://friend?s=<server-base>&c=<code>&fp=<fingerprint>&v=<version>[&kind=mcp]\``,
       'plus where to get the app. A link without fingerprint still works; the app then asks for a',
       'manual comparison. Used and expired codes are shown as such. The page only tells the holder of a',
       'code in which state it is; there is no search. Failed attempts (unknown, used and expired codes)',
@@ -100,11 +101,14 @@ function page(
         var version = params.get('v');
         if (version === null || !/^[0-9]{1,3}$/.test(version)) version = '1';
         var base = location.href.split('#')[0].replace(/\\/friend\\/[^/?]*([?].*)?$/, '');
+        var kind = params.get('kind');
         var query = new URLSearchParams();
         query.append('s', base);
         query.append('c', ${JSON.stringify(code)});
         if (fp !== null) query.append('fp', fp);
         query.append('v', version);
+        // a display hint only; no other value than the known one is passed on
+        if (kind === 'mcp') query.append('kind', kind);
         if (fp === null) document.getElementById('no-fingerprint').hidden = false;
         var link = document.getElementById('open');
         link.href = '${APP_SCHEME}://friend?' + query.toString();
