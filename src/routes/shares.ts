@@ -55,7 +55,8 @@ const shareOperations = mergePaths(
       'response and passes it as `since` next time to get only what changed. Entries are',
       'returned in their latest state per day. Once ended, `status` is `ended`, `meta` is',
       '`null` and `entries` is empty; after the tombstone is cleaned up (30 days) the share',
-      'answers 404 and reader tokens stop working. A reader token whose access was removed',
+      'answers 404 and reader tokens stop working. A reader also gets `permissions`, a hint',
+      'whether the owner allows it to submit write requests. A reader token whose access was removed',
       'answers `401 access_revoked`, one that expired because it was not used `401 reader_expired`',
       '(both for 30 days, afterwards a plain `401`); one issued for an older key revision answers',
       '`409 key_rotated` and receives no ciphertext until the sharer grants the new key.',
@@ -166,6 +167,50 @@ const revokeAndRotateErrors = {
   410: 'Share has ended (`share_ended`)',
 } as const;
 
+const writeParams = { ...shareIdParam, friendshipId: 'Friendship with the friend' };
+
+const writePermissionErrors = {
+  ...revokeAndRotateErrors,
+  404: 'Unknown share (`share_not_found`) or friendship (`friendship_not_found`)',
+  409: 'The owner of the device token is not part of the friendship (`owner_not_bound`)',
+} as const;
+
+const writeOperations = mergePaths(
+  operation({
+    method: 'put',
+    path: '/api/v1/shares/{shareId}/friends/{friendshipId}/write',
+    tag: TAG,
+    summary: 'Allow a friend to write to one share',
+    description: [
+      'Allows the friend to submit write requests for this share; the default is read-only.',
+      'The permission stays through a key rotation and ends with the access of the friend, the',
+      'friendship or the share. It does not change the reader tokens, which stay read-only.',
+      'Calling it again is harmless.',
+    ].join(' '),
+    auth: 'device',
+    pathParams: writeParams,
+    responses: { 204: { description: 'Write permission set' } },
+    errors: {
+      ...writePermissionErrors,
+      410: 'Share has ended (`share_ended`) or the friendship has ended (`friendship_ended`)',
+    },
+  }),
+  operation({
+    method: 'delete',
+    path: '/api/v1/shares/{shareId}/friends/{friendshipId}/write',
+    tag: TAG,
+    summary: 'Make a friend read-only for one share',
+    description: [
+      'Removes the write permission of the friend for this share. The friend can still read.',
+      'Calling it again is harmless.',
+    ].join(' '),
+    auth: 'device',
+    pathParams: writeParams,
+    responses: { 204: { description: 'Write permission removed' } },
+    errors: writePermissionErrors,
+  }),
+);
+
 const keyOperations = mergePaths(
   operation({
     method: 'delete',
@@ -216,7 +261,7 @@ const keyOperations = mergePaths(
   }),
 );
 
-export const openApiPaths = mergePaths(shareOperations, keyOperations);
+export const openApiPaths = mergePaths(shareOperations, writeOperations, keyOperations);
 
 function shareJson(share: ShareView): Record<string, unknown> {
   return {
@@ -227,6 +272,7 @@ function shareJson(share: ShareView): Record<string, unknown> {
     entries: share.entries.map((entry) => ({ ...entry, updatedAt: iso(entry.updatedAt) })),
     revision: share.revision,
     keyRevision: share.keyRevision,
+    ...(share.permissions === null ? {} : { permissions: share.permissions }),
     createdAt: iso(share.createdAt),
     updatedAt: iso(share.updatedAt),
     endedAt: share.endedAt === null ? null : iso(share.endedAt),
@@ -271,6 +317,24 @@ export function createSharesRouter(auth: TokenAuthenticator, shares: ShareServic
     deviceAuth,
     (req: Request, res: Response) => {
       shares.revokeFriend(getDeviceAuth(res), shareId(req), String(req.params['friendshipId']));
+      res.status(204).end();
+    },
+  );
+
+  router.put(
+    '/shares/:shareId/friends/:friendshipId/write',
+    deviceAuth,
+    (req: Request, res: Response) => {
+      shares.allowWrite(getDeviceAuth(res), shareId(req), String(req.params['friendshipId']));
+      res.status(204).end();
+    },
+  );
+
+  router.delete(
+    '/shares/:shareId/friends/:friendshipId/write',
+    deviceAuth,
+    (req: Request, res: Response) => {
+      shares.disallowWrite(getDeviceAuth(res), shareId(req), String(req.params['friendshipId']));
       res.status(204).end();
     },
   );

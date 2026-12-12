@@ -53,7 +53,7 @@ describe('emoji verification migration', () => {
   it('upgrades a database with existing friend codes and requests', () => {
     const db = openDatabase(':memory:');
     const upgraded = new DatabaseSync(':memory:');
-    const before = migrations.length - 1;
+    const before = migrations.findIndex((migration) => migration.includes('sas_commitment'));
     for (const migration of migrations.slice(0, before)) upgraded.exec(migration);
     upgraded.exec(`
       INSERT INTO identities (id, person_id, x25519_pub, ed25519_pub, fingerprint, created_at, last_used_at)

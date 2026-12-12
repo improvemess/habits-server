@@ -2,7 +2,7 @@
 
 Server for sharing habits with friends in [Improvemess Habits](https://github.com/improvemess/habits).
 
-The owner shares single habits; only the owner checks them off, friends can only read them. The server is small and runs as one instance with SQLite for a private circle. It has no accounts and no e-mail addresses.
+The owner shares single habits; only the owner checks them off. Friends can only read them, unless the owner allows a friend to submit write requests for a habit. The server is small and runs as one instance with SQLite for a private circle. It has no accounts and no e-mail addresses.
 
 - **End-to-end encrypted:** the share key reaches a friend only sealed to the public key of the friend's device. The server stores ciphertext plus the ids, dates and timestamps it needs to sync and clean up.
 - **Tokens instead of accounts:** an owner identity (`ownerId` + `ownerSecret`) gets one device token per device, and each friend's device gets a read-only reader token for a shared habit. The server stores every secret and token as a hash only.
@@ -28,13 +28,17 @@ Earlier versions could also share a habit with an invite link (`/invite/<code>#k
 
 ## Link-less sharing
 
-The server stays blind: it never sees a share key. The protocol, threat model, API, error codes and test vectors are specified in [docs/link-less-sharing.md](docs/link-less-sharing.md). Apps detect support with `features: ["friends-v1"]` in the discovery answer, and support for the emoji verification with `friends-sas-v1`. Implemented so far (issues #26 to #31, in order):
+The server stays blind: it never sees a share key. The protocol, threat model, API, error codes and test vectors are specified in [docs/link-less-sharing.md](docs/link-less-sharing.md). Apps detect support with `features: ["friends-v1"]` in the discovery answer, support for the emoji verification with `friends-sas-v1` and support for the write permission with `writes-v1`. Implemented so far (issues #26 to #31, in order):
 
 - **Friends** (#27): a signed-in identity creates a single-use, expiring **friend code** (`POST /api/v1/friend-codes`, no key material inside), the other person resolves it (`GET /api/v1/friend-codes/{code}`, public keys and fingerprint of the issuer), sends a request (`POST /api/v1/friend-codes/{code}/requests`) and the issuer confirms (`POST /api/v1/friend-requests/{requestId}/accept`, or `decline`; the requester may cancel). Nothing happens automatically. Active and ended friendships are listed with `GET /api/v1/friendships`, `GET /api/v1/friendships/{friendshipId}` returns the peer's devices (keys and endorsements) and `DELETE` removes the friend.
 - **Emoji verification** (#47): instead of 60 digits, two persons can [compare seven emojis](docs/link-less-sharing.md#38-emoji-verification-short-authentication-string). The server only relays the issuer's commitment (`sasCommitment` of the friend code), the requester's value (`sasNonce` of the request) and the issuer's reveal (`POST /api/v1/friend-requests/{requestId}/reveal`, settable once). It takes no part in the verification and cannot vouch for it; the values are deleted with their code and request. Clients without the feature keep working.
 - **Identities** (#26): a device registers its X25519 and Ed25519 public keys (`POST /api/v1/identities`, with a registration proof), logs in with a challenge signature (`POST /api/v1/identities/challenges` and `/sessions`) and receives a 15 minute `it_…` session token. Further devices of a person register with an endorsement; `PUT /api/v1/identities/self/owner` binds a person to an owner (device token) so that it can share.
 
 Every signed message contains the server base URL. **Set `PUBLIC_URL`** (including `BASE_PATH`) on every server that supports friends; if it is empty the server derives the URL from the request, which only works behind a proxy that passes the right host (`TRUST_PROXY`) and logs a warning at startup. The server never logs tokens, codes, grants or keys.
+
+## Write permission
+
+Friends are read-only by default. The owner allows one friend to submit write requests for one habit with `PUT /api/v1/shares/{shareId}/friends/{friendshipId}/write` and takes it back with `DELETE`. Removing the access of the friend, ending the friendship or ending the share removes the permission too. A reader sees it as `permissions` in `GET /api/v1/shares/{shareId}`.
 
 ## Self-hosting
 

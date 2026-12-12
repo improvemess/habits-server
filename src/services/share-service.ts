@@ -3,7 +3,7 @@ import { type Clock } from '../clock.js';
 import { type Retention } from '../config.js';
 import { type Database, transaction } from '../db/database.js';
 import { conflict, gone, notFound } from '../errors.js';
-import { type EntryInput, type ShareStatus } from '../schemas.js';
+import { type EntryInput, type SharePermission, type ShareStatus } from '../schemas.js';
 import { type Auth, type DeviceAuth, type ReaderAuth } from './auth.js';
 import { revokeReaders } from './friend-lifecycle.js';
 
@@ -34,6 +34,8 @@ export interface ShareView {
   meta: string | null;
   revision: number;
   keyRevision: number;
+  /** What the calling reader may do; null for the owner. */
+  permissions: SharePermission[] | null;
   createdAt: number;
   updatedAt: number;
   endedAt: number | null;
@@ -178,6 +180,7 @@ export class ShareService {
       meta: share.meta,
       revision: share.revision,
       keyRevision: share.key_revision,
+      permissions: auth.kind === 'reader' ? this.readerPermissions(auth.readerId) : null,
       createdAt: share.created_at,
       updatedAt: share.updated_at,
       endedAt: share.ended_at,
@@ -220,14 +223,26 @@ export class ShareService {
   }
 
   public removeReader(auth: DeviceAuth, shareId: string, readerId: string): void {
-    this.ownedOpenShare(auth, shareId);
-    const revoked = revokeReaders(
-      this.db,
-      { column: 'id', value: readerId, shareId },
-      'access_removed',
-      this.clock(),
-    );
-    if (revoked === 0) throw notFound('Reader not found');
+    transaction(this.db, () => {
+      this.ownedOpenShare(auth, shareId);
+      const revoked = revokeReaders(
+        this.db,
+        { column: 'id', value: readerId, shareId },
+        'access_removed',
+        this.clock(),
+      );
+      if (revoked === 0) throw notFound('Reader not found');
+      // a friend whose last reader of the share was removed also loses the write permission
+      this.db
+        .prepare(
+          `DELETE FROM share_writers
+           WHERE share_id = ? AND friendship_id = (SELECT friendship_id FROM readers WHERE id = ?)
+             AND NOT EXISTS (SELECT 1 FROM readers r WHERE r.share_id = share_writers.share_id
+                             AND r.friendship_id = share_writers.friendship_id
+                             AND r.revoked_at IS NULL)`,
+        )
+        .run(shareId, readerId);
+    });
   }
 
   /**
@@ -237,20 +252,8 @@ export class ShareService {
   public revokeFriend(auth: DeviceAuth, shareId: string, friendshipId: string): void {
     transaction(this.db, () => {
       const share = this.findOwnedOpenShare(auth, shareId);
-      const friendship = this.db
-        .prepare('SELECT person_a, person_b FROM friendships WHERE id = ?')
-        .get(friendshipId) as { person_a: string; person_b: string } | undefined;
-      if (friendship === undefined) {
-        throw notFound('Friendship not found', 'friendship_not_found');
-      }
-      const bound = this.db
-        .prepare(
-          'SELECT 1 FROM identities WHERE person_id IN (?, ?) AND owner_id = ? AND id = person_id',
-        )
-        .get(friendship.person_a, friendship.person_b, auth.ownerId);
-      if (bound === undefined) {
-        throw conflict('Your owner is not part of this friendship', 'owner_not_bound');
-      }
+      this.ownedFriendship(auth, friendshipId);
+      this.deleteWriter(share.id, friendshipId);
       this.db
         .prepare('DELETE FROM grants WHERE share_id = ? AND friendship_id = ?')
         .run(share.id, friendshipId);
@@ -260,6 +263,31 @@ export class ShareService {
         'access_removed',
         this.clock(),
       );
+    });
+  }
+
+  /** Lets a friend submit write requests for one share. Idempotent. */
+  public allowWrite(auth: DeviceAuth, shareId: string, friendshipId: string): void {
+    transaction(this.db, () => {
+      const share = this.findOwnedOpenShare(auth, shareId);
+      if (this.ownedFriendship(auth, friendshipId).state !== 'active') {
+        throw gone('This friendship has ended', 'friendship_ended');
+      }
+      this.db
+        .prepare(
+          `INSERT INTO share_writers (share_id, friendship_id, created_at) VALUES (?, ?, ?)
+           ON CONFLICT (share_id, friendship_id) DO NOTHING`,
+        )
+        .run(share.id, friendshipId, this.clock());
+    });
+  }
+
+  /** Makes a friend read-only again for one share. Idempotent. */
+  public disallowWrite(auth: DeviceAuth, shareId: string, friendshipId: string): void {
+    transaction(this.db, () => {
+      const share = this.findOwnedOpenShare(auth, shareId);
+      this.ownedFriendship(auth, friendshipId);
+      this.deleteWriter(share.id, friendshipId);
     });
   }
 
@@ -302,6 +330,7 @@ export class ShareService {
   public endShare(shareId: string, now: number): void {
     this.db.prepare('DELETE FROM entries WHERE share_id = ?').run(shareId);
     this.db.prepare('DELETE FROM grants WHERE share_id = ?').run(shareId);
+    this.db.prepare('DELETE FROM share_writers WHERE share_id = ?').run(shareId);
     this.db.prepare('UPDATE readers SET display_name = NULL WHERE share_id = ?').run(shareId);
     this.db
       .prepare(
@@ -331,6 +360,43 @@ export class ShareService {
     const share = this.findShare(shareId);
     if (share === undefined || share.ended_at !== null) return undefined;
     return { id: share.id, keyRevision: share.key_revision, status: this.status(share) };
+  }
+
+  /** The friendship, if a person bound to the owner of the device is part of it. */
+  private ownedFriendship(auth: DeviceAuth, friendshipId: string): { state: string } {
+    const friendship = this.db
+      .prepare('SELECT person_a, person_b, state FROM friendships WHERE id = ?')
+      .get(friendshipId) as { person_a: string; person_b: string; state: string } | undefined;
+    if (friendship === undefined) {
+      throw notFound('Friendship not found', 'friendship_not_found');
+    }
+    const bound = this.db
+      .prepare(
+        'SELECT 1 FROM identities WHERE person_id IN (?, ?) AND owner_id = ? AND id = person_id',
+      )
+      .get(friendship.person_a, friendship.person_b, auth.ownerId);
+    if (bound === undefined) {
+      throw conflict('Your owner is not part of this friendship', 'owner_not_bound');
+    }
+    return friendship;
+  }
+
+  private deleteWriter(shareId: string, friendshipId: string): void {
+    this.db
+      .prepare('DELETE FROM share_writers WHERE share_id = ? AND friendship_id = ?')
+      .run(shareId, friendshipId);
+  }
+
+  /** A hint for the client; invite readers have no friendship and can never write. */
+  private readerPermissions(readerId: string): SharePermission[] {
+    const writer = this.db
+      .prepare(
+        `SELECT 1 FROM readers r JOIN share_writers w
+           ON w.share_id = r.share_id AND w.friendship_id = r.friendship_id
+         WHERE r.id = ?`,
+      )
+      .get(readerId);
+    return writer === undefined ? ['read'] : ['read', 'write'];
   }
 
   private syncRevision(shareId: string): number {

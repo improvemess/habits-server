@@ -213,4 +213,15 @@ export const migrations: readonly string[] = [
   ALTER TABLE friend_requests ADD COLUMN sas_requester_nonce TEXT;
   ALTER TABLE friend_requests ADD COLUMN sas_issuer_nonce TEXT;
   `,
+  // Write permission (issue #53): the friends who may submit write requests for a share.
+  // No row means read-only.
+  `
+  CREATE TABLE share_writers (
+    share_id      TEXT NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+    friendship_id TEXT NOT NULL REFERENCES friendships(id) ON DELETE CASCADE,
+    created_at    INTEGER NOT NULL,
+    PRIMARY KEY (share_id, friendship_id)
+  );
+  CREATE INDEX share_writers_friendship ON share_writers(friendship_id);
+  `,
 ];

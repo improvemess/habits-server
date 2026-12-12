@@ -27,7 +27,7 @@ describe('system endpoints', () => {
     expect(res.body).toEqual({
       apiVersions: ['v1'],
       version: 'dev',
-      features: ['friends-v1', 'friends-sas-v1'],
+      features: ['friends-v1', 'friends-sas-v1', 'writes-v1'],
     });
   });
 
