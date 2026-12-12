@@ -98,6 +98,38 @@ interface Vectors {
     thirdPartyHosted: string;
     customScheme: string;
   };
+  sas: SasVectors;
+}
+
+interface SasInput {
+  server: string;
+  code: string;
+  issuerFingerprint: string;
+  requesterFingerprint: string;
+  issuerNonce: string;
+  requesterNonce: string;
+}
+
+interface SasVectors extends SasInput {
+  length: number;
+  commitMessage: string;
+  commitment: string;
+  message: string;
+  digestHex: string;
+  indices: number[];
+  ids: string[];
+  emojis: string[];
+  commitmentMismatch: {
+    name: string;
+    server: string;
+    issuerFingerprint: string;
+    issuerNonce: string;
+    commitment: string;
+  }[];
+  different: (SasInput & { name: string; indices: number[] })[];
+  bitExtraction: { digestHex: string; indices: number[] }[];
+  friendLinks: { habitsServerHosted: string; thirdPartyHosted: string; customScheme: string };
+  emojiTable: { index: number; id: string; emoji: string; name: string }[];
 }
 
 const vectorsPath = fileURLToPath(
@@ -186,6 +218,26 @@ function unseal(grant: string, recipient: KeyPair, aad: string): Buffer | undefi
 
 function message(label: string, ...fields: string[]): Buffer {
   return Buffer.from([`${PREFIX}:${label}`, ...fields].join('\n'), 'utf8');
+}
+
+const sasCommitment = (server: string, issuerFingerprint: string, issuerNonce: string): string =>
+  toB64(sha256(message('sas-commit', server, issuerFingerprint, issuerNonce)));
+
+const sasInput = (input: SasInput): Buffer =>
+  message(
+    'sas',
+    input.server,
+    input.code,
+    input.issuerFingerprint,
+    input.requesterFingerprint,
+    input.issuerNonce,
+    input.requesterNonce,
+  );
+
+/** Reads the digest as a bit string: an implementation unlike the integer one of the generator. */
+function sasIndices(digest: Buffer): number[] {
+  const bits = [...digest].map((byte) => byte.toString(2).padStart(8, '0')).join('');
+  return Array.from({ length: 7 }, (_, i) => Number.parseInt(bits.slice(6 * i, 6 * i + 6), 2));
 }
 
 function expectSignature(
@@ -385,5 +437,66 @@ describe('link-less sharing test vectors (docs/link-less-sharing-vectors.json)',
       `https://habits.example.com/habits/friend/${l.code}#fp=${l.fingerprint}&v=1`,
     );
     expect(l.fingerprint).toMatch(/^[0-9]{60}$/);
+  });
+
+  it('derives the commitment and the emojis of the verification', () => {
+    const s = vectors.sas;
+    const fingerprintOf = (group: string): string =>
+      fingerprint(fromB64(key(group, 'x25519').publicKey), fromB64(key(group, 'ed25519').publicKey))
+        .canonical;
+    expect(s.issuerFingerprint).toBe(fingerprintOf('sharer'));
+    expect(s.requesterFingerprint).toBe(fingerprintOf('recipient'));
+    for (const value of [s.issuerNonce, s.requesterNonce, s.commitment]) {
+      expect(value).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    }
+    expect(s.commitMessage).toBe(
+      message('sas-commit', s.server, s.issuerFingerprint, s.issuerNonce).toString('utf8'),
+    );
+    expect(sasCommitment(s.server, s.issuerFingerprint, s.issuerNonce)).toBe(s.commitment);
+    expect(s.message).toBe(sasInput(s).toString('utf8'));
+    const digest = sha256(sasInput(s));
+    expect(digest.toString('hex')).toBe(s.digestHex);
+    expect(s.length).toBe(7);
+    expect(sasIndices(digest)).toEqual(s.indices);
+    expect(s.ids).toEqual(s.indices.map((i) => s.emojiTable[i]?.id));
+    expect(s.emojis).toEqual(s.indices.map((i) => s.emojiTable[i]?.emoji));
+  });
+
+  it('rejects other commitments and shows other emojis for other inputs', () => {
+    const s = vectors.sas;
+    for (const c of s.commitmentMismatch) {
+      expect(sasCommitment(c.server, c.issuerFingerprint, c.issuerNonce)).toBe(c.commitment);
+      expect(c.commitment, c.name).not.toBe(s.commitment);
+    }
+    for (const other of s.different) {
+      expect(sasIndices(sha256(sasInput(other)))).toEqual(other.indices);
+      expect(other.indices, other.name).not.toEqual(s.indices);
+    }
+    for (const { digestHex, indices } of s.bitExtraction) {
+      expect(sasIndices(Buffer.from(digestHex, 'hex'))).toEqual(indices);
+    }
+  });
+
+  it('has a table of 64 distinct emojis that matches the one in the spec', () => {
+    const table = vectors.sas.emojiTable;
+    expect(table.map((e) => e.index)).toEqual(Array.from({ length: 64 }, (_, i) => i));
+    expect(new Set(table.map((e) => e.id)).size).toBe(64);
+    expect(new Set(table.map((e) => e.emoji)).size).toBe(64);
+    expect(new Set(table.map((e) => e.name)).size).toBe(64);
+    const spec = readFileSync(
+      fileURLToPath(new URL('../docs/link-less-sharing.md', import.meta.url)),
+      'utf8',
+    );
+    for (const e of table) {
+      expect(spec).toContain(`| ${String(e.index)} | ${e.emoji} | \`${e.id}\` | ${e.name} |`);
+    }
+  });
+
+  it('builds the friends links with sas=1', () => {
+    const s = vectors.sas;
+    const l = vectors.friendLinks;
+    expect(s.friendLinks.habitsServerHosted).toBe(`${l.habitsServerHosted}&sas=1`);
+    expect(s.friendLinks.thirdPartyHosted).toBe(`${l.thirdPartyHosted}&sas=1`);
+    expect(s.friendLinks.customScheme).toBe(`${l.customScheme}&sas=1`);
   });
 });

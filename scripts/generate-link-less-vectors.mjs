@@ -137,6 +137,107 @@ function unsealGrant({ recipientPrivateKey, recipientPub, grant, aad }) {
   }
 }
 
+// Emoji table of the verification (spec section 3.8): the index is the value of 6 bits. The order,
+// the ids and the emojis are part of the protocol and must never change. The selection is the SAS
+// emoji table of the Matrix specification (matrix-spec, data-definitions/sas-emoji.json, Apache-2.0).
+// [id, emoji, English name]
+// prettier-ignore
+const EMOJIS = [
+  ['dog', '\u{1F436}', 'Dog'],
+  ['cat', '\u{1F431}', 'Cat'],
+  ['lion', '\u{1F981}', 'Lion'],
+  ['horse', '\u{1F40E}', 'Horse'],
+  ['unicorn', '\u{1F984}', 'Unicorn'],
+  ['pig', '\u{1F437}', 'Pig'],
+  ['elephant', '\u{1F418}', 'Elephant'],
+  ['rabbit', '\u{1F430}', 'Rabbit'],
+  ['panda', '\u{1F43C}', 'Panda'],
+  ['rooster', '\u{1F413}', 'Rooster'],
+  ['penguin', '\u{1F427}', 'Penguin'],
+  ['turtle', '\u{1F422}', 'Turtle'],
+  ['fish', '\u{1F41F}', 'Fish'],
+  ['octopus', '\u{1F419}', 'Octopus'],
+  ['butterfly', '\u{1F98B}', 'Butterfly'],
+  ['flower', '\u{1F337}', 'Flower'],
+  ['tree', '\u{1F333}', 'Tree'],
+  ['cactus', '\u{1F335}', 'Cactus'],
+  ['mushroom', '\u{1F344}', 'Mushroom'],
+  ['globe', '\u{1F30F}', 'Globe'],
+  ['moon', '\u{1F319}', 'Moon'],
+  ['cloud', '\u{2601}\u{FE0F}', 'Cloud'],
+  ['fire', '\u{1F525}', 'Fire'],
+  ['banana', '\u{1F34C}', 'Banana'],
+  ['apple', '\u{1F34E}', 'Apple'],
+  ['strawberry', '\u{1F353}', 'Strawberry'],
+  ['corn', '\u{1F33D}', 'Corn'],
+  ['pizza', '\u{1F355}', 'Pizza'],
+  ['cake', '\u{1F382}', 'Cake'],
+  ['heart', '\u{2764}\u{FE0F}', 'Heart'],
+  ['smiley', '\u{1F600}', 'Smiley'],
+  ['robot', '\u{1F916}', 'Robot'],
+  ['hat', '\u{1F3A9}', 'Hat'],
+  ['glasses', '\u{1F453}', 'Glasses'],
+  ['spanner', '\u{1F527}', 'Spanner'],
+  ['santa', '\u{1F385}', 'Santa'],
+  ['thumbs_up', '\u{1F44D}', 'Thumbs Up'],
+  ['umbrella', '\u{2602}\u{FE0F}', 'Umbrella'],
+  ['hourglass', '\u{231B}', 'Hourglass'],
+  ['clock', '\u{23F0}', 'Clock'],
+  ['gift', '\u{1F381}', 'Gift'],
+  ['light_bulb', '\u{1F4A1}', 'Light Bulb'],
+  ['book', '\u{1F4D5}', 'Book'],
+  ['pencil', '\u{270F}\u{FE0F}', 'Pencil'],
+  ['paperclip', '\u{1F4CE}', 'Paperclip'],
+  ['scissors', '\u{2702}\u{FE0F}', 'Scissors'],
+  ['lock', '\u{1F512}', 'Lock'],
+  ['key', '\u{1F511}', 'Key'],
+  ['hammer', '\u{1F528}', 'Hammer'],
+  ['telephone', '\u{260E}\u{FE0F}', 'Telephone'],
+  ['flag', '\u{1F3C1}', 'Flag'],
+  ['train', '\u{1F682}', 'Train'],
+  ['bicycle', '\u{1F6B2}', 'Bicycle'],
+  ['aeroplane', '\u{2708}\u{FE0F}', 'Aeroplane'],
+  ['rocket', '\u{1F680}', 'Rocket'],
+  ['trophy', '\u{1F3C6}', 'Trophy'],
+  ['ball', '\u{26BD}', 'Ball'],
+  ['guitar', '\u{1F3B8}', 'Guitar'],
+  ['trumpet', '\u{1F3BA}', 'Trumpet'],
+  ['bell', '\u{1F514}', 'Bell'],
+  ['anchor', '\u{2693}', 'Anchor'],
+  ['headphones', '\u{1F3A7}', 'Headphones'],
+  ['folder', '\u{1F4C1}', 'Folder'],
+  ['pin', '\u{1F4CC}', 'Pin'],
+];
+const SAS_LENGTH = 7;
+
+/** The first 42 bits of a digest as seven 6-bit indices, most significant bit first. */
+function sasIndices(digest) {
+  const value = BigInt(`0x${digest.subarray(0, 6).toString('hex')}`);
+  return Array.from({ length: SAS_LENGTH }, (_, i) => Number((value >> BigInt(48 - 6 * (i + 1))) & 63n));
+}
+
+const sasCommitMessage = (server, issuerFingerprint, issuerNonce) =>
+  message('sas-commit', server, issuerFingerprint, issuerNonce);
+
+const sasMessage = (server, code, issuerFp, requesterFp, issuerNonce, requesterNonce) =>
+  message('sas', server, code, issuerFp, requesterFp, issuerNonce, requesterNonce);
+
+function emojiVerification({ server, code, issuerFp, requesterFp, issuerNonce, requesterNonce }) {
+  const commitMessage = sasCommitMessage(server, issuerFp, issuerNonce);
+  const input = sasMessage(server, code, issuerFp, requesterFp, issuerNonce, requesterNonce);
+  const digest = sha256(input);
+  const indices = sasIndices(digest);
+  return {
+    commitMessage: commitMessage.toString('utf8'),
+    commitment: b64u(sha256(commitMessage)),
+    message: input.toString('utf8'),
+    digestHex: digest.toString('hex'),
+    indices,
+    ids: indices.map((i) => EMOJIS[i][0]),
+    emojis: indices.map((i) => EMOJIS[i][1]),
+  };
+}
+
 const message = (label, ...fields) => text([`${PREFIX}:${label}`, ...fields].join('\n'));
 
 function signed(privateKey, publicRaw, msg) {
@@ -309,6 +410,84 @@ function build() {
     customScheme: `improvemess-habits://friend?${query}`,
   };
 
+  // --- emoji verification ---
+  const sasInput = {
+    server,
+    code,
+    issuerFp: fp.sharer.canonical,
+    requesterFp: fp.recipient.canonical,
+    issuerNonce: b64u(seed('sas issuer nonce')),
+    requesterNonce: b64u(seed('sas requester nonce')),
+  };
+  const verification = emojiVerification(sasInput);
+  const commitmentOf = (...args) => b64u(sha256(sasCommitMessage(...args)));
+  const otherNonce = b64u(seed('sas other nonce'));
+  const commitmentMismatch = [
+    ['other issuer keys', server, fp.recipient2.canonical, sasInput.issuerNonce],
+    ['other revealed value', server, sasInput.issuerFp, otherNonce],
+    ['other server', otherServer, sasInput.issuerFp, sasInput.issuerNonce],
+  ].map(([name, mismatchServer, issuerFingerprint, issuerNonce]) => ({
+    name,
+    server: mismatchServer,
+    issuerFingerprint,
+    issuerNonce,
+    commitment: commitmentOf(mismatchServer, issuerFingerprint, issuerNonce),
+  }));
+  const different = [
+    ['roles swapped', { issuerFp: sasInput.requesterFp, requesterFp: sasInput.issuerFp }],
+    ['other requester keys (man in the middle)', { requesterFp: fp.recipient2.canonical }],
+    ['other friend code', { code: 'Aq3v1mT0cX8yWb2nA5rK4g' }],
+    ['other requester value', { requesterNonce: otherNonce }],
+    ['other server', { server: otherServer }],
+  ].map(([name, change]) => {
+    const input = { ...sasInput, ...change };
+    const result = emojiVerification(input);
+    if (result.indices.join() === verification.indices.join()) throw new Error('self-check failed');
+    return {
+      name,
+      server: input.server,
+      code: input.code,
+      issuerFingerprint: input.issuerFp,
+      requesterFingerprint: input.requesterFp,
+      issuerNonce: input.issuerNonce,
+      requesterNonce: input.requesterNonce,
+      indices: result.indices,
+    };
+  });
+  // Fixed digests that catch bit order and off-by-one mistakes.
+  const bitExtraction = [
+    '000000000000' + '0'.repeat(52),
+    'f'.repeat(64),
+    '0420c41461c0' + '0'.repeat(52),
+    'fc0000000000' + '0'.repeat(52),
+    '00000000003f' + 'f'.repeat(52),
+  ].map((digestHex) => ({ digestHex, indices: sasIndices(Buffer.from(digestHex, 'hex')) }));
+  const sasParameters = { fp: fp.sharer.canonical, v: '1', sas: '1' };
+  const sasQuery = new URLSearchParams({
+    s: 'https://habits.example.com/habits',
+    c: code,
+    ...sasParameters,
+  }).toString();
+  const sas = {
+    length: SAS_LENGTH,
+    server,
+    code,
+    issuerFingerprint: sasInput.issuerFp,
+    requesterFingerprint: sasInput.requesterFp,
+    issuerNonce: sasInput.issuerNonce,
+    requesterNonce: sasInput.requesterNonce,
+    ...verification,
+    commitmentMismatch,
+    different,
+    bitExtraction,
+    friendLinks: {
+      habitsServerHosted: `https://habits.example.com/habits/friend/${code}#${new URLSearchParams(sasParameters).toString()}`,
+      thirdPartyHosted: `https://mcp.example.org/friend#${sasQuery}`,
+      customScheme: `improvemess-habits://friend?${sasQuery}`,
+    },
+    emojiTable: EMOJIS.map(([id, emoji, name], index) => ({ index, id, emoji, name })),
+  };
+
   return {
     description:
       'Test vectors for docs/link-less-sharing.md. Generated by scripts/generate-link-less-vectors.mjs. ALL KEYS, NONCES AND SECRETS IN THIS FILE ARE TEST-ONLY: they are derived from public labels and protect nothing.',
@@ -386,6 +565,7 @@ function build() {
       ...endorsement,
     },
     friendLinks: links,
+    sas,
   };
 }
 
