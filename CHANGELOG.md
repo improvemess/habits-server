@@ -1,3 +1,12 @@
+## [2.1.0](https://github.com/improvemess/habits-server/compare/v2.0.0...v2.1.0) (2026-12-12)
+
+### Features
+
+* answer reader_expired for readers removed by retention ([#43](https://github.com/improvemess/habits-server/issues/43)) ([a58ac9f](https://github.com/improvemess/habits-server/commit/a58ac9fe925fba5c7f6156bf2c4329e8eaac7a9e))
+* pass the kind=mcp hint of friends links on to the app ([#44](https://github.com/improvemess/habits-server/issues/44)) ([971d3c7](https://github.com/improvemess/habits-server/commit/971d3c7f6d6d1c92603b85ba941645e80baa4b33))
+* revoke readers when a friendship ends with identity_expired ([#41](https://github.com/improvemess/habits-server/issues/41)) ([367f293](https://github.com/improvemess/habits-server/commit/367f2930c2f4d84fcc23149cfb1c29de1bd1494f))
+* serve /.well-known/assetlinks.json for Android App Links ([#45](https://github.com/improvemess/habits-server/issues/45)) ([06267ab](https://github.com/improvemess/habits-server/commit/06267ab107953ac8565289aee849e2cfa8b73962))
+
 ## [2.0.0](https://github.com/improvemess/habits-server/compare/v1.8.0...v2.0.0) (2026-12-12)
 
 ### ⚠ BREAKING CHANGES
