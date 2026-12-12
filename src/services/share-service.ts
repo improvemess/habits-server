@@ -3,7 +3,6 @@ import { type Clock } from '../clock.js';
 import { type Retention } from '../config.js';
 import { type Database, transaction } from '../db/database.js';
 import { conflict, gone, notFound } from '../errors.js';
-import { READER_TOKEN_PREFIX, hashSecret, newInviteCode, newToken } from '../secrets.js';
 import { type EntryInput, type ShareStatus } from '../schemas.js';
 import { type Auth, type DeviceAuth, type ReaderAuth } from './auth.js';
 import { revokeReaders } from './friend-lifecycle.js';
@@ -28,12 +27,6 @@ interface EntryRow {
   revision: number;
 }
 
-interface InviteRow {
-  share_id: string;
-  expires_at: number;
-  redeemed_at: number | null;
-}
-
 export interface ShareView {
   id: string;
   ownerId: string;
@@ -53,39 +46,24 @@ export interface ShareView {
   }[];
 }
 
-export interface CreatedInvite {
-  code: string;
-  expiresAt: number;
-}
-
-export interface Redemption {
-  shareId: string;
-  readerId: string;
-  readerToken: string;
-  status: ShareStatus;
-}
-
 export interface ReaderView {
   readerId: string;
   displayName: string | null;
   createdAt: number;
   lastSeenAt: number;
-  /** The friendship a grant reader belongs to; null for invite readers. */
+  /** The friendship a grant reader belongs to; null for readers from earlier invite links. */
   friendshipId: string | null;
   identityId: string | null;
   keyRevision: number;
   source: 'invite' | 'grant';
 }
 
-/** What the invite landing page may show. Never contains share content. */
-export type InviteState = 'valid' | 'redeemed' | 'expired' | 'ended' | 'unknown';
-
 const SHARE_SELECT = `
   SELECT s.id, s.owner_id, s.meta, s.revision, s.key_revision, s.created_at, s.updated_at, s.ended_at,
          o.last_seen_at AS owner_last_seen_at
   FROM shares s JOIN owners o ON o.id = s.owner_id`;
 
-/** Shares, their entries, invites and readers. Content is ciphertext only. */
+/** Shares, their entries and readers. Content is ciphertext only. */
 export class ShareService {
   constructor(
     private readonly db: Database,
@@ -167,7 +145,7 @@ export class ShareService {
   }
 
   /**
-   * Ends the share: meta, entries and invites are deleted at once; a tombstone
+   * Ends the share: meta, entries and pending grants are deleted at once; a tombstone
    * (id, end date) stays so friends learn that it ended. Readers keep their
    * token until the tombstone is cleaned up, but lose their display name.
    */
@@ -211,58 +189,6 @@ export class ShareService {
         revision: row.revision,
       })),
     };
-  }
-
-  /** Creates a one-time invite that expires after the configured TTL. */
-  public createInvite(auth: DeviceAuth, shareId: string): CreatedInvite {
-    this.ownedOpenShare(auth, shareId);
-    const code = newInviteCode();
-    const now = this.clock();
-    const expiresAt = now + this.retention.inviteTtl;
-    this.db
-      .prepare(
-        'INSERT INTO invites (code_hash, share_id, created_at, expires_at) VALUES (?, ?, ?, ?)',
-      )
-      .run(hashSecret(code), shareId, now, expiresAt);
-    return { code, expiresAt };
-  }
-
-  public inviteState(code: string): InviteState {
-    const invite = this.findInvite(code);
-    if (invite === undefined) return 'unknown';
-    const share = this.findShare(invite.share_id);
-    if (share === undefined || share.ended_at !== null) return 'ended';
-    if (invite.redeemed_at !== null) return 'redeemed';
-    if (invite.expires_at <= this.clock()) return 'expired';
-    return 'valid';
-  }
-
-  /** Exchanges a valid invite for a new read-only token. The invite is used up. */
-  public redeem(code: string, displayName: string | undefined): Redemption {
-    return transaction(this.db, () => {
-      const invite = this.findInvite(code);
-      if (invite === undefined) throw notFound('Invite not found', 'invite_not_found');
-      const share = this.findShare(invite.share_id);
-      if (share === undefined || share.ended_at !== null)
-        throw gone('Share has ended', 'share_ended');
-      if (invite.redeemed_at !== null)
-        throw gone('Invite has already been redeemed', 'invite_already_redeemed');
-      const now = this.clock();
-      if (invite.expires_at <= now) throw gone('Invite has expired', 'invite_expired');
-
-      this.db
-        .prepare('UPDATE invites SET redeemed_at = ? WHERE code_hash = ?')
-        .run(now, hashSecret(code));
-      const readerId = randomUUID();
-      const readerToken = newToken(READER_TOKEN_PREFIX);
-      this.db
-        .prepare(
-          `INSERT INTO readers (id, share_id, token_hash, display_name, created_at, last_seen_at)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-        )
-        .run(readerId, share.id, hashSecret(readerToken), displayName ?? null, now, now);
-      return { shareId: share.id, readerId, readerToken, status: this.status(share) };
-    });
   }
 
   public listReaders(auth: DeviceAuth, shareId: string): ReaderView[] {
@@ -375,7 +301,6 @@ export class ShareService {
   /** Turns a share into a tombstone. Used by `end` and by the cleanup job. */
   public endShare(shareId: string, now: number): void {
     this.db.prepare('DELETE FROM entries WHERE share_id = ?').run(shareId);
-    this.db.prepare('DELETE FROM invites WHERE share_id = ?').run(shareId);
     this.db.prepare('DELETE FROM grants WHERE share_id = ?').run(shareId);
     this.db.prepare('UPDATE readers SET display_name = NULL WHERE share_id = ?').run(shareId);
     this.db
@@ -442,11 +367,5 @@ export class ShareService {
 
   private findShare(shareId: string): ShareRow | undefined {
     return this.db.prepare(`${SHARE_SELECT} WHERE s.id = ?`).get(shareId) as ShareRow | undefined;
-  }
-
-  private findInvite(code: string): InviteRow | undefined {
-    return this.db
-      .prepare('SELECT share_id, expires_at, redeemed_at FROM invites WHERE code_hash = ?')
-      .get(hashSecret(code)) as InviteRow | undefined;
   }
 }
