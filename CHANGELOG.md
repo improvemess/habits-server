@@ -1,3 +1,9 @@
+## [2.5.0](https://github.com/improvemess/habits-server/compare/v2.4.0...v2.5.0) (2026-12-12)
+
+### Features
+
+* relay write requests and acknowledgements ([#57](https://github.com/improvemess/habits-server/issues/57)) ([70487b4](https://github.com/improvemess/habits-server/commit/70487b4c87a997bae1942dd5575fe751a44c33f5))
+
 ## [2.4.0](https://github.com/improvemess/habits-server/compare/v2.3.0...v2.4.0) (2026-12-12)
 
 ### Features
