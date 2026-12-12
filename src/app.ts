@@ -14,11 +14,10 @@ import { createFriendPageRouter } from './routes/friend-page.js';
 import { createFriendsRouter } from './routes/friends.js';
 import { createGrantsRouter } from './routes/grants.js';
 import { createIdentitiesRouter } from './routes/identities.js';
-import { createInvitePageRouter } from './routes/invite-page.js';
-import { createInvitesRouter } from './routes/invites.js';
 import { createOwnersRouter } from './routes/owners.js';
 import { type ServerUrl } from './routes/server-url.js';
-import { createSharesRouter, type InviteUrl } from './routes/shares.js';
+import { createSharesRouter } from './routes/shares.js';
+import { createSubscriptionsRouter } from './routes/subscriptions.js';
 import { createSystemRouter } from './routes/system.js';
 import { type TokenAuthenticator, createAuthenticator } from './services/auth.js';
 import { FriendService } from './services/friend-service.js';
@@ -51,12 +50,15 @@ export function createServices(db: Database, config: Config, clock: Clock = syst
   };
 }
 
-/** Replaces invite and friend codes in a request path, so they never reach the access log. */
+/**
+ * Replaces friend codes in a request path, so they never reach the access log. Invite paths are
+ * no longer served, but old invite links are still opened, so their codes are redacted as well.
+ */
 export function redactCodes(url: string): string {
   return url.replace(/\/(invites?|friend-codes|friend)\/[^/?#]+/g, '/$1/:code');
 }
 
-/** Request line for the access log, with invite and friend codes redacted. */
+/** Request line for the access log, with codes redacted. */
 morgan.token('safe-url', (req: Request) => redactCodes(req.originalUrl));
 const LOG_FORMAT =
   ':remote-addr - [:date[clf]] ":method :safe-url HTTP/:http-version" :status :res[content-length] ":user-agent"';
@@ -70,29 +72,21 @@ export function createRouters(
   const spec = buildOpenApiSpec(config.basePath);
   const countedLimit = countedRateLimit(config.rateLimit.identities);
   const requestLimit = countedRateLimit(config.rateLimit.friendRequests);
-  const baseUrl = (req: Parameters<InviteUrl>[0]): string =>
+  const baseUrl = (req: Parameters<ServerUrl>[0]): string =>
     config.publicUrl !== ''
       ? config.publicUrl
       : `${req.protocol}://${req.get('host') ?? 'localhost'}${config.basePath}`;
-  const inviteUrl: InviteUrl = (req, code) => `${baseUrl(req)}/invite/${code}`;
   /** The normalized base URL that signed messages of the friends protocol are bound to. */
   const serverUrl: ServerUrl = (req) => normalizeServerUrl(baseUrl(req));
   return [
     { prefix: '', router: createSystemRouter(spec, config.basePath, config.androidAppLinks) },
-    { prefix: '', router: createInvitePageRouter(services.shares, config.appDownloadUrl) },
     {
       prefix: '',
       router: createFriendPageRouter(services.friends, config.appDownloadUrl, secretLimit),
     },
     { prefix: '/api/v1', router: createOwnersRouter(services.auth, services.owners, secretLimit) },
-    {
-      prefix: '/api/v1',
-      router: createSharesRouter(services.auth, services.shares, inviteUrl),
-    },
-    {
-      prefix: '/api/v1',
-      router: createInvitesRouter(services.auth, services.shares, secretLimit),
-    },
+    { prefix: '/api/v1', router: createSharesRouter(services.auth, services.shares) },
+    { prefix: '/api/v1', router: createSubscriptionsRouter(services.auth, services.shares) },
     {
       prefix: '/api/v1',
       router: createIdentitiesRouter(

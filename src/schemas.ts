@@ -49,7 +49,7 @@ export const errorSchema = z
       .string()
       .optional()
       .describe(
-        'Machine-readable error code, present where clients need to tell causes apart (e.g. `invite_expired`).',
+        'Machine-readable error code, present where clients need to tell causes apart (e.g. `grant_expired`).',
       ),
   })
   .meta({ examples: [{ error: 'Share not found' }] });
@@ -278,26 +278,7 @@ export const shareSchema = z
     ],
   });
 
-// --- invites & readers ---
-
-export const inviteSchema = z
-  .object({
-    code: z.string().meta({ description: 'One-time invite code' }),
-    url: z.url().meta({
-      description:
-        'Invite link without the key. The app appends `#k=<share key>&v=1`; the fragment never reaches the server.',
-    }),
-    expiresAt: timestamp,
-  })
-  .meta({
-    examples: [
-      {
-        code: 'Zq3v1mT0cX8yWb2nA5rK4g',
-        url: 'https://habits.improvemess.com/invite/Zq3v1mT0cX8yWb2nA5rK4g',
-        expiresAt: '2026-12-01T10:00:00.000Z',
-      },
-    ],
-  });
+// --- readers ---
 
 export const redeemSchema = z
   .object({
@@ -307,7 +288,7 @@ export const redeemSchema = z
   })
   .meta({ examples: [{ displayName: 'Anna' }] });
 
-export const redeemedSchema = z
+const redeemedSchema = z
   .object({
     shareId: uuidV4,
     readerId: uuidV4,
@@ -336,15 +317,20 @@ export const readersSchema = z
         createdAt: timestamp,
         lastSeenAt: timestamp,
         friendshipId: uuidV4.nullable().meta({
-          description: 'Friendship the reader was granted through; `null` for invite readers',
+          description:
+            'Friendship the reader was granted through; `null` for readers from earlier invite links',
         }),
         identityId: uuidV4.nullable().meta({
-          description: 'Device identity of the reader; `null` for invite readers',
+          description:
+            'Device identity of the reader; `null` for readers from earlier invite links',
         }),
         keyRevision: z.number().int().min(1).meta({
           description: 'Share key revision the reader token belongs to',
         }),
-        source: z.enum(['invite', 'grant']),
+        source: z.enum(['invite', 'grant']).meta({
+          description:
+            '`invite` marks a reader from an invite link of an earlier version; no new ones are created',
+        }),
       }),
     ),
   })
@@ -357,10 +343,10 @@ export const readersSchema = z
             displayName: 'Anna',
             createdAt: '2026-11-20T18:00:00.000Z',
             lastSeenAt: '2026-11-24T07:12:00.000Z',
-            friendshipId: null,
-            identityId: null,
+            friendshipId: '7d9f1c2e-3b4a-4c5d-9e6f-1a2b3c4d5e6f',
+            identityId: '2a1b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
             keyRevision: 1,
-            source: 'invite',
+            source: 'grant',
           },
         ],
       },

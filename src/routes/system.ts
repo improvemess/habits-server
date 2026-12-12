@@ -25,7 +25,7 @@ const ASSET_LINKS_PATH = '/.well-known/assetlinks.json';
 
 const discoveryDescription = [
   'The app calls this before it uses a server, e.g. after the user entered a server URL or',
-  'opened an invite link. It lives below the configured base path, so a server mounted at',
+  'opened a friends link. It lives below the configured base path, so a server mounted at',
   `\`https://example.com/habits\` answers at \`https://example.com/habits${DISCOVERY_PATH}\`.`,
 ].join(' ');
 

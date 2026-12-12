@@ -4,8 +4,8 @@ Server for sharing habits with friends in [Improvemess Habits](https://github.co
 
 The owner shares single habits; only the owner checks them off, friends can only read them. The server is small and runs as one instance with SQLite for a private circle. It has no accounts and no e-mail addresses.
 
-- **End-to-end encrypted:** the share key travels only in the fragment of the invite link. The server stores ciphertext plus the ids, dates and timestamps it needs to sync and clean up.
-- **Tokens instead of accounts:** an owner identity (`ownerId` + `ownerSecret`) gets one device token per device, and each friend gets a read-only reader token from a one-time invite. The server stores every secret and token as a hash only.
+- **End-to-end encrypted:** the share key reaches a friend only sealed to the public key of the friend's device. The server stores ciphertext plus the ids, dates and timestamps it needs to sync and clean up.
+- **Tokens instead of accounts:** an owner identity (`ownerId` + `ownerSecret`) gets one device token per device, and each friend's device gets a read-only reader token for a shared habit. The server stores every secret and token as a hash only.
 - **Several servers:** anyone can run a server, and friends may be on different ones. The app checks a server via `GET /.well-known/improvemess-habits-server` (older app versions use the deprecated alias `/.well-known/uhabits-server`, which is still answered).
 - **Cleans up after itself:** a daily job applies configurable retention periods (see below).
 
@@ -15,26 +15,20 @@ The API is documented with OpenAPI 3.1: interactive at `/docs`, raw at `/openapi
 
 1. The app creates the owner (`POST /api/v1/owners`) and registers the device (`POST /api/v1/owners/{ownerId}/devices`), which returns a device token.
 2. It creates a share (`POST /api/v1/shares`) and uploads entries (`PUT /api/v1/shares/{shareId}/entries`; last writer wins per day by `updatedAt`).
-3. It creates an invite (`POST /api/v1/shares/{shareId}/invites`) and sends the friend `https://<server-base>/invite/<code>#k=<share-key>&v=1`.
-4. The friend's app redeems the invite (`POST /api/v1/invites/{code}/redeem`) and receives a reader token.
-5. It reads incrementally with `GET /api/v1/shares/{shareId}?since=<revision>`.
+3. Owner and friend each register an identity and become friends once (friends link or QR code, no secret inside).
+4. The app hands the share key to the friend as a **sealed grant** (`POST /api/v1/shares/{shareId}/grants`) that only the friend's device can open.
+5. The friend's device fetches its inbox and redeems the grant (`POST /api/v1/inbox/{grantId}/redeem`) for a reader token.
+6. It reads incrementally with `GET /api/v1/shares/{shareId}?since=<revision>`.
 
-An invite can be redeemed **exactly once** and expires after `INVITE_TTL_DAYS` (7 days by default). A failed redemption carries a machine-readable `code` next to `error`, so clients can tell the user what to do (usually: ask the sharer for a new invite):
+The friends link, `/friend/<code>#fp=<fingerprint>&v=1`, opens a landing page with no content, only the state of the code. It offers `improvemess-habits://friend?s=…&c=…&fp=…&v=1`. See [section 8 of the spec](docs/link-less-sharing.md#8-friends-link) for all link forms.
 
-| Status | `code` | Meaning |
-| --- | --- | --- |
-| 404 | `invite_not_found` | Unknown code (also after the share ended or the invite was cleaned up) |
-| 410 | `invite_already_redeemed` | The invite was used already |
-| 410 | `invite_expired` | The invite is older than `INVITE_TTL_DAYS` |
-| 410 | `share_ended` | The owner ended the share |
+### Invite links were removed
 
-Opened in a browser, `/invite/<code>` shows a landing page with no share content. The page offers an "open in app" link on the custom scheme `uhabits://invite?server=…&code=…&k=…&v=1`. That is still the scheme of app versions before the rename; it switches to `improvemess-habits://` once the app supports it (improvemess/habits-share-server#6).
-
-The friends link of link-less sharing, `/friend/<code>#fp=<fingerprint>&v=1`, opens a landing page of the same kind (no content, only the state of the code). It offers `improvemess-habits://friend?s=…&c=…&fp=…&v=1`. See [section 8 of the spec](docs/link-less-sharing.md#8-friends-link) for all link forms.
+Earlier versions could also share a habit with an invite link (`/invite/<code>#k=<share-key>`). Creating and redeeming invites and the landing page are gone; friendships and grants are the only way to share. Reader tokens that came from an invite keep working: the owner sees them in the list of readers (`source: invite`) and can remove them. They cannot receive a new key, so after a [key rotation](docs/link-less-sharing.md#73-key-rotation) such a friend has to connect as a friend and get a grant.
 
 ## Link-less sharing
 
-Besides invite links, friends connect once (friends link or QR code, no secret inside) and the sharer then hands a share key to a friend as a **sealed grant** that only the friend's device can open. The server stays blind and the invite link keeps working unchanged. The protocol, threat model, API, error codes and test vectors are specified in [docs/link-less-sharing.md](docs/link-less-sharing.md). Apps detect support with `features: ["friends-v1"]` in the discovery answer. Implemented so far (issues #26 to #31, in order):
+The server stays blind: it never sees a share key. The protocol, threat model, API, error codes and test vectors are specified in [docs/link-less-sharing.md](docs/link-less-sharing.md). Apps detect support with `features: ["friends-v1"]` in the discovery answer. Implemented so far (issues #26 to #31, in order):
 
 - **Friends** (#27): a signed-in identity creates a single-use, expiring **friend code** (`POST /api/v1/friend-codes`, no key material inside), the other person resolves it (`GET /api/v1/friend-codes/{code}`, public keys and fingerprint of the issuer), sends a request (`POST /api/v1/friend-codes/{code}/requests`) and the issuer confirms (`POST /api/v1/friend-requests/{requestId}/accept`, or `decline`; the requester may cancel). Nothing happens automatically. Active and ended friendships are listed with `GET /api/v1/friendships`, `GET /api/v1/friendships/{friendshipId}` returns the peer's devices (keys and endorsements) and `DELETE` removes the friend.
 - **Identities** (#26): a device registers its X25519 and Ed25519 public keys (`POST /api/v1/identities`, with a registration proof), logs in with a challenge signature (`POST /api/v1/identities/challenges` and `/sessions`) and receives a 15 minute `it_…` session token. Further devices of a person register with an endorsement; `PUT /api/v1/identities/self/owner` binds a person to an owner (device token) so that it can share.
@@ -60,9 +54,9 @@ services:
       - ./data:/data
 ```
 
-Put it behind a reverse proxy that terminates **HTTPS**, because the app only talks to `https` servers. With one proxy in front, set `TRUST_PROXY=1` so that rate limits see the real client IP and invite links use `https`. Back up the `/data` volume: it holds the SQLite database.
+Put it behind a reverse proxy that terminates **HTTPS**, because the app only talks to `https` servers. With one proxy in front, set `TRUST_PROXY=1` so that rate limits see the real client IP and friends links use `https`. Back up the `/data` volume: it holds the SQLite database.
 
-To serve the server below a path (e.g. `https://example.com/habits`), set `BASE_PATH=/habits`. Every route then moves below that path, including `/.well-known/improvemess-habits-server`, `/docs` and `/invite/…`. In the app, enter the full base URL `https://example.com/habits`.
+To serve the server below a path (e.g. `https://example.com/habits`), set `BASE_PATH=/habits`. Every route then moves below that path, including `/.well-known/improvemess-habits-server`, `/docs` and `/friend/…`. In the app, enter the full base URL `https://example.com/habits`.
 
 ## Android App Links
 
@@ -84,10 +78,10 @@ All settings are environment variables; see [.env.example](.env.example).
 | --- | --- | --- |
 | `PORT` | `3000` | HTTP port |
 | `BASE_PATH` | *(empty)* | Mount everything under a sub-path, e.g. `/habits` |
-| `PUBLIC_URL` | *(empty)* | Public base URL incl. `BASE_PATH` for invite links and the signed messages of link-less sharing; empty = taken from the request (set it when friends are used) |
+| `PUBLIC_URL` | *(empty)* | Public base URL incl. `BASE_PATH` for friends links and signed messages; empty = taken from the request (set it when friends are used) |
 | `TRUST_PROXY` | `false` | Express `trust proxy` (`true`, `false`, hop count or subnet list) |
 | `DATABASE_PATH` | `./data/habits.db` (`/data/habits.db` in Docker) | SQLite file. A `uhabits.db` from before the rename in the same directory is renamed to `habits.db` on start. |
-| `APP_DOWNLOAD_URL` | GitHub releases of Improvemess Habits | Link shown on the invite and friends link landing pages |
+| `APP_DOWNLOAD_URL` | GitHub releases of Improvemess Habits | Link shown on the friends link landing page |
 | `ANDROID_APP_LINKS` | *(empty)* | Android apps for `/.well-known/assetlinks.json`, see [Android App Links](#android-app-links); empty = `404` |
 | `RATE_LIMIT_API` | `600` | Requests per 15 minutes and IP for `/api` |
 | `RATE_LIMIT_SECRETS` | `20` | **Failed** attempts per 15 minutes and IP on endpoints that check secrets |
@@ -113,7 +107,6 @@ The cleanup job decides by timestamps only, never by content.
 | No heartbeat from any owner device | Status `inactive` after **90 days**, share ended after **12 months** | `SHARE_INACTIVE_AFTER_DAYS=90`, `SHARE_DELETE_AFTER_DAYS=365` |
 | Reader token not used | Deleted after **6 months**; the use of the device identity behind a grant reader counts as use | `READER_RETENTION_DAYS=180` |
 | Reader token revoked (access removed, friend removed, re-grant) | Answers `access_revoked` for **30 days**, then unknown | `TOMBSTONE_RETENTION_DAYS=30` |
-| Invite not redeemed | Invalid and deleted after **7 days** | `INVITE_TTL_DAYS=7` |
 | Device token not used | Deleted after **12 months**; the owner stays while any device is active | `DEVICE_RETENTION_DAYS=365` |
 | Owner without devices and shares | Deleted (after a grace day) | — |
 

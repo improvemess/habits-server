@@ -64,7 +64,6 @@ const envSchema = z.object({
   DATABASE_PATH: z.string().min(1).default('./data/habits.db'),
   APP_DOWNLOAD_URL: z.url().default('https://github.com/improvemess/habits/releases'),
   ANDROID_APP_LINKS: androidAppLinks,
-  INVITE_TTL_DAYS: days(7),
   TOMBSTONE_RETENTION_DAYS: days(30),
   SHARE_INACTIVE_AFTER_DAYS: days(90),
   SHARE_DELETE_AFTER_DAYS: days(365),
@@ -89,7 +88,6 @@ const envSchema = z.object({
 
 /** Retention periods in milliseconds. */
 export interface Retention {
-  inviteTtl: number;
   tombstone: number;
   shareInactiveAfter: number;
   shareDeleteAfter: number;
@@ -125,7 +123,7 @@ export interface Config {
   publicUrl: string;
   trustProxy: boolean | number | string;
   databasePath: string;
-  /** Where the invite landing page tells friends to get the app. */
+  /** Where the friends link landing page tells friends to get the app. */
   appDownloadUrl: string;
   /** Apps listed in `/.well-known/assetlinks.json`; empty = the file does not exist. */
   androidAppLinks: AndroidAppLink[];
@@ -150,7 +148,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     appDownloadUrl: e.APP_DOWNLOAD_URL,
     androidAppLinks: e.ANDROID_APP_LINKS,
     retention: {
-      inviteTtl: e.INVITE_TTL_DAYS * DAY_MS,
       tombstone: e.TOMBSTONE_RETENTION_DAYS * DAY_MS,
       shareInactiveAfter: e.SHARE_INACTIVE_AFTER_DAYS * DAY_MS,
       shareDeleteAfter: e.SHARE_DELETE_AFTER_DAYS * DAY_MS,
