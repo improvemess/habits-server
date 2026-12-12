@@ -251,6 +251,99 @@ function signed(privateKey, publicRaw, msg) {
   };
 }
 
+/** The `v1.` payload format of meta, entries and write requests. */
+function seal(key, nonce, aad, plaintext) {
+  const cipher = createCipheriv('aes-256-gcm', key, nonce);
+  cipher.setAAD(text(aad));
+  const sealed = Buffer.concat([cipher.update(text(plaintext)), cipher.final(), cipher.getAuthTag()]);
+  return `v1.${b64u(Buffer.concat([nonce, sealed]))}`;
+}
+
+function open(key, aad, payload) {
+  try {
+    const bytes = Buffer.from(payload.slice(3), 'base64url');
+    const decipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12));
+    decipher.setAAD(text(aad));
+    decipher.setAuthTag(bytes.subarray(-16));
+    return Buffer.concat([decipher.update(bytes.subarray(12, -16)), decipher.final()]).toString('utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A write request or acknowledgement (spec section 17): sealed with the share key, signed by one
+ * device. `label` is `write` or `write-ack`, `peerFp` the fingerprint the message is meant for.
+ */
+function writeVector({ label, server, shareKey, shareId, keyRevision, requestId, plaintext, signer, signerFp, peerFp, other }) {
+  const aadOf = (l, share, revision, id) => `${PREFIX}:${l}:${share}:${revision}:${id}`;
+  const aad = aadOf(label, shareId, keyRevision, requestId);
+  const nonce = seed(`${label} nonce`).subarray(0, 12);
+  const json = JSON.stringify(plaintext);
+  const payload = seal(shareKey, nonce, aad, json);
+  if (open(shareKey, aad, payload) !== json) throw new Error('self-check failed');
+
+  const fields = { label: `${label}-sig`, server, shareId, keyRevision, signerFp, peerFp, requestId, payload };
+  const messageOf = (f) =>
+    message(f.label, f.server, f.shareId, String(f.keyRevision), f.signerFp, f.peerFp, f.requestId, f.payload);
+  const signature = signed(signer.ed.privateKey, signer.ed.pub, messageOf(fields));
+
+  const otherShare = '00000000-0000-4000-8000-000000000000';
+  const otherRequest = '11111111-1111-4111-8111-111111111111';
+  const tampered = Buffer.from(payload.slice(3), 'base64url');
+  tampered[20] ^= 0x01;
+  const tamperedPayload = `v1.${b64u(tampered)}`;
+
+  const check = (name, change, signatureValue = signature.signature) => {
+    const msg = messageOf({ ...fields, ...change });
+    const verifies = verify(null, msg, ed25519PublicKey(signer.ed.pub), Buffer.from(signatureValue, 'base64url'));
+    if (verifies) throw new Error(`self-check failed: ${name}`);
+    return { name, message: msg.toString('utf8'), signature: signatureValue, verifies };
+  };
+  const negativeSignature = [
+    check('other server', { server: other.server }),
+    check('other share', { shareId: otherShare }),
+    check('other key revision', { keyRevision: keyRevision + 1 }),
+    check('other signer fingerprint', { signerFp: other.fp }),
+    check('other peer fingerprint', { peerFp: other.fp }),
+    check('other request id', { requestId: otherRequest }),
+    check('tampered payload', { payload: tamperedPayload }),
+    check('signature label of the other direction', { label: label === 'write' ? 'write-ack-sig' : 'write-sig' }),
+    check('signed by another key (the share key alone is not enough)', {}, b64u(sign(null, messageOf(fields), other.privateKey))),
+  ];
+
+  const fails = (name, aadValue, payloadValue = payload, key = shareKey) => {
+    if (open(key, aadValue, payloadValue) !== undefined) throw new Error(`self-check failed: ${name}`);
+    return { name, aad: aadValue, payload: payloadValue, shareKeyHex: key.toString('hex'), opened: 'fails' };
+  };
+  const negativeOpen = [
+    fails('other share', aadOf(label, otherShare, keyRevision, requestId)),
+    fails('other key revision', aadOf(label, shareId, keyRevision + 1, requestId)),
+    fails('other request id', aadOf(label, shareId, keyRevision, otherRequest)),
+    fails('AAD label of the other direction', aadOf(label === 'write' ? 'write-ack' : 'write', shareId, keyRevision, requestId)),
+    fails('other share key', aad, payload, seed('other share key')),
+    fails('tampered payload', aad, tamperedPayload),
+  ];
+
+  return {
+    server,
+    shareId,
+    keyRevision,
+    requestId,
+    shareKeyHex: shareKey.toString('hex'),
+    nonceHex: nonce.toString('hex'),
+    plaintext: json,
+    aad,
+    payload,
+    signerFingerprint: signerFp,
+    peerFingerprint: peerFp,
+    signerEd25519PublicKey: b64u(signer.ed.pub),
+    ...signature,
+    negativeSignature,
+    negativeOpen,
+  };
+}
+
 function build() {
   const server = 'https://habits.example.com/habits';
   const otherServer = 'https://other.example.org';
@@ -488,6 +581,40 @@ function build() {
     emojiTable: EMOJIS.map(([id, emoji, name], index) => ({ index, id, emoji, name })),
   };
 
+  // --- write request and acknowledgement ---
+  const requestId = '3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f';
+  const writeContext = { server, shareKey, shareId, keyRevision, requestId };
+  const writeRequest = writeVector({
+    ...writeContext,
+    label: 'write',
+    plaintext: {
+      v: 1,
+      requestId,
+      shareId,
+      keyRevision,
+      date: '2026-12-12',
+      op: 'add',
+      state: 'VALUE',
+      value: 1.5,
+      timeOfDay: 435,
+      createdAt: '2026-12-12T07:20:00.000Z',
+      expiresAt: '2026-12-19T07:20:00.000Z',
+    },
+    signer: recipient,
+    signerFp: fp.recipient.canonical,
+    peerFp: fp.sharer.canonical,
+    other: { server: otherServer, fp: fp.recipient2.canonical, privateKey: recipient2.ed.privateKey },
+  });
+  const writeAck = writeVector({
+    ...writeContext,
+    label: 'write-ack',
+    plaintext: { v: 1, requestId, status: 'applied', appliedValue: 2.5 },
+    signer: sharer,
+    signerFp: fp.sharer.canonical,
+    peerFp: fp.recipient.canonical,
+    other: { server: otherServer, fp: fp.recipient2.canonical, privateKey: recipient.ed.privateKey },
+  });
+
   return {
     description:
       'Test vectors for docs/link-less-sharing.md. Generated by scripts/generate-link-less-vectors.mjs. ALL KEYS, NONCES AND SECRETS IN THIS FILE ARE TEST-ONLY: they are derived from public labels and protect nothing.',
@@ -566,6 +693,8 @@ function build() {
     },
     friendLinks: links,
     sas,
+    writeRequest,
+    writeAck,
   };
 }
 

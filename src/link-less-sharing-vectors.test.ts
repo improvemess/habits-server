@@ -1,4 +1,5 @@
 import {
+  createCipheriv,
   createDecipheriv,
   createHash,
   createPublicKey,
@@ -39,7 +40,26 @@ interface SignedMessage {
   verifies: boolean;
 }
 
+interface WriteVector extends SignedMessage {
+  server: string;
+  shareId: string;
+  keyRevision: number;
+  requestId: string;
+  shareKeyHex: string;
+  nonceHex: string;
+  plaintext: string;
+  aad: string;
+  payload: string;
+  signerFingerprint: string;
+  peerFingerprint: string;
+  signerEd25519PublicKey: string;
+  negativeSignature: { name: string; message: string; signature: string; verifies: boolean }[];
+  negativeOpen: { name: string; aad: string; payload: string; shareKeyHex: string }[];
+}
+
 interface Vectors {
+  writeRequest: WriteVector;
+  writeAck: WriteVector;
   testOnly: boolean;
   keys: Record<string, Record<string, KeyPair>>;
   fingerprint: {
@@ -211,6 +231,25 @@ function unseal(grant: string, recipient: KeyPair, aad: string): Buffer | undefi
     decipher.setAAD(Buffer.from(aad, 'utf8'));
     decipher.setAuthTag(bytes.subarray(76, 92));
     return Buffer.concat([decipher.update(bytes.subarray(44, 76)), decipher.final()]);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Opens a `v1.` payload; undefined when it does not authenticate. */
+function open(shareKeyHex: string, aad: string, payload: string): string | undefined {
+  try {
+    const bytes = fromB64(payload.slice(3));
+    const decipher = createDecipheriv(
+      'aes-256-gcm',
+      Buffer.from(shareKeyHex, 'hex'),
+      bytes.subarray(0, 12),
+    );
+    decipher.setAAD(Buffer.from(aad, 'utf8'));
+    decipher.setAuthTag(bytes.subarray(-16));
+    return Buffer.concat([decipher.update(bytes.subarray(12, -16)), decipher.final()]).toString(
+      'utf8',
+    );
   } catch {
     return undefined;
   }
@@ -437,6 +476,65 @@ describe('link-less sharing test vectors (docs/link-less-sharing-vectors.json)',
       `https://habits.example.com/habits/friend/${l.code}#fp=${l.fingerprint}&v=1`,
     );
     expect(l.fingerprint).toMatch(/^[0-9]{60}$/);
+  });
+
+  it.each([
+    ['write', 'writeRequest', 'recipient', 'sharer'],
+    ['write-ack', 'writeAck', 'sharer', 'recipient'],
+  ] as const)('seals and signs a %s message', (label, name, signer, peer) => {
+    const w = vectors[name];
+    const fingerprintOf = (group: string): string =>
+      fingerprint(fromB64(key(group, 'x25519').publicKey), fromB64(key(group, 'ed25519').publicKey))
+        .canonical;
+    expect(w.signerFingerprint).toBe(fingerprintOf(signer));
+    expect(w.peerFingerprint).toBe(fingerprintOf(peer));
+    expect(w.signerEd25519PublicKey).toBe(key(signer, 'ed25519').publicKey);
+    expect(w.shareKeyHex).toBe(vectors.grant.shareKeyHex);
+    expect(w.aad).toBe(`${PREFIX}:${label}:${w.shareId}:${String(w.keyRevision)}:${w.requestId}`);
+
+    const nonce = Buffer.from(w.nonceHex, 'hex');
+    const cipher = createCipheriv('aes-256-gcm', Buffer.from(w.shareKeyHex, 'hex'), nonce);
+    cipher.setAAD(Buffer.from(w.aad, 'utf8'));
+    const sealed = Buffer.concat([cipher.update(w.plaintext, 'utf8'), cipher.final()]);
+    const bytes = Buffer.concat([nonce, sealed, cipher.getAuthTag()]);
+    expect(w.payload).toBe(`v1.${bytes.toString('base64url')}`);
+    expect(open(w.shareKeyHex, w.aad, w.payload)).toBe(w.plaintext);
+    expect(JSON.parse(w.plaintext)).toMatchObject({ v: 1, requestId: w.requestId });
+
+    expectSignature(
+      w,
+      message(
+        `${label}-sig`,
+        w.server,
+        w.shareId,
+        String(w.keyRevision),
+        w.signerFingerprint,
+        w.peerFingerprint,
+        w.requestId,
+        w.payload,
+      ),
+      key(signer, 'ed25519'),
+      key(signer, 'ed25519'),
+    );
+  });
+
+  it.each(['writeRequest', 'writeAck'] as const)('rejects the negative cases of %s', (name) => {
+    const w = vectors[name];
+    const publicKey = ed25519Public(fromB64(w.signerEd25519PublicKey));
+    for (const n of w.negativeSignature) {
+      const verifies = verify(
+        null,
+        Buffer.from(n.message, 'utf8'),
+        publicKey,
+        fromB64(n.signature),
+      );
+      expect(verifies, n.name).toBe(false);
+    }
+    for (const n of w.negativeOpen) {
+      expect(open(n.shareKeyHex, n.aad, n.payload), n.name).toBeUndefined();
+    }
+    expect(w.negativeSignature).toHaveLength(9);
+    expect(w.negativeOpen).toHaveLength(6);
   });
 
   it('derives the commitment and the emojis of the verification', () => {
