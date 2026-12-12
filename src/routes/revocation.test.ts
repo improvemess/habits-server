@@ -287,7 +287,7 @@ describe('removing a friend', () => {
     await readShare(app, sharer.shareId, invited.readerToken).expect(200);
   });
 
-  it('does not revoke readers when a friendship ends because an identity expired', async () => {
+  it('revokes readers at once when a friendship ends because an identity expired', async () => {
     const { app } = harness();
     const sharer = await setupSharer(app);
     const token = await grantAccess(app, sharer);
@@ -303,8 +303,8 @@ describe('removing a friend', () => {
       state: 'ended',
       endedReason: 'identity_expired',
     });
-    // left to the retention of unused readers (spec section 11)
-    await readShare(app, sharer.shareId, token).expect(200);
+    const res = await readShare(app, sharer.shareId, token).expect(401);
+    expect(res.body.code).toBe('access_revoked');
   });
 });
 

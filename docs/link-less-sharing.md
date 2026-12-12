@@ -480,6 +480,10 @@ the two persons are deleted; **all readers of both directions are revoked** (tom
 `access_revoked` as above). The other person sees `friendship_ended` (410) on every friendship call
 and `state: ended, endedReason: removed` in lists.
 
+A friendship that ends with `identity_expired` (the last device of a person expired or was removed,
+section 11) revokes the readers of both directions in the same way and at once: their tokens answer
+`access_revoked`.
+
 ### 7.3 Key rotation (real exclusion)
 
 Exclusion needs a new key, because a friend holds the old one:
@@ -946,7 +950,9 @@ Limits (defaults): `MAX_FRIEND_CODES_PER_IDENTITY=5`, `MAX_PENDING_REQUESTS=20`,
   is referenced. When the last device expires, all friendships of the person end with
   `endedReason: identity_expired` and **both sides see a clear "identity gone" state** (a `410
   identity_expired` when a sharer tries to grant). Tombstones go after 30 days.
-- The reader tokens that were issued to an expired identity are cleaned by the reader rule above.
+- When a friendship ends with `identity_expired`, the readers of both directions are revoked at once
+  (section 7.2). As long as the person still has an active device, the friendship stays, and the
+  reader tokens of the expired device are cleaned by the reader rule above.
 - **The MCP server's vault identity falls under this like any other:** if its vault is deleted by
   its retention cleanup or the connect code is lost, the private key is gone, nobody can deregister it, and
   habits-server removes the identity after 12 months without use. Every request of a user refreshes it.
@@ -1130,9 +1136,9 @@ here. This section is part of the specification.
 | Grants of an ended friendship or share, of an expired device | Deleted at once, so they answer `404 grant_not_found` |
 | Reader created by a grant | `displayName` of the redeem body, else the label the recipient person chose in the friendship; a reader this device already had for the share is deleted (its token becomes unknown, #29 turns this into `access_revoked`) |
 | Share `key_revision` | Column on `shares` (default 1); `GET /shares/{id}` returns it as `keyRevision`. Rotation itself is #29 |
-| Revoked readers | A revoked reader (owner removal, `DELETE /shares/{id}/friends/{friendshipId}`, friend removal, re-grant) keeps only its token hash, key revision and `revoked_at`/`revoked_reason` (`access_removed`, `friendship_removed`, `regranted`); display name is cleared, it is not listed any more. Its token answers `401 access_revoked` for `TOMBSTONE_RETENTION_DAYS`, then it is unknown. The "reader not used" rule applies only to readers that are not revoked, so a tombstone cannot vanish early. This also holds for the removal of an invite reader (`DELETE /shares/{id}/readers/{readerId}`) |
+| Revoked readers | A revoked reader (owner removal, `DELETE /shares/{id}/friends/{friendshipId}`, friend removal, re-grant) keeps only its token hash, key revision and `revoked_at`/`revoked_reason` (`access_removed`, `friendship_removed`, `identity_expired`, `regranted`); display name is cleared, it is not listed any more. Its token answers `401 access_revoked` for `TOMBSTONE_RETENTION_DAYS`, then it is unknown. The "reader not used" rule applies only to readers that are not revoked, so a tombstone cannot vanish early. This also holds for the removal of an invite reader (`DELETE /shares/{id}/readers/{readerId}`) |
 | Revoking one friend | `DELETE /shares/{id}/friends/{friendshipId}` needs the device token of the share's owner, and the owner must be bound to one of the two persons (`owner_not_bound` otherwise, `friendship_not_found` for an unknown id). It deletes the pending grants of that friendship for the share and revokes the friendship's readers of the share. Idempotent: `204` also when nothing was left; an ended friendship that still exists is accepted |
-| Friendship end and readers | `DELETE /friendships/{id}` (`removed`) revokes the readers of both directions (they carry the `friendship_id`). A friendship that ends with `identity_expired` leaves its readers to the retention of unused readers, as section 11 says; its grants are deleted either way |
+| Friendship end and readers | Every end of a friendship (`removed` and `identity_expired`) revokes the readers of both directions (they carry the `friendship_id`) and deletes its grants. The reason is stored as `friendship_removed` or `identity_expired`; both answer `access_revoked` |
 | Re-grant | Redeeming a grant revokes the earlier reader of the same device and share (reason `regranted`): its token answers `access_revoked` |
 | `key_rotated` | Answered by `GET /shares/{id}` only; `DELETE /subscriptions/self` still works for a stale reader. The order of checks is the one of section 10: unknown token `401`, revoked `401`, stale `409` |
 | Rotation request | `POST /shares/{id}/key-rotation` with `keyRevision` (at least 2, must be current + 1, else `key_revision_conflict`) and `meta` in the usual `v1.` shape. It replaces `meta`, deletes all entries, sets the new revision and advances the sync revision by one. Pending grants of older revisions stay (see 7.3); the sharer cannot upload new ones for the old revision any more (`key_revision_conflict`) |
@@ -1140,6 +1146,6 @@ here. This section is part of the specification.
 | Use of an identity | `last_used_at` is set at registration, at every successful session creation and at every authenticated identity request (including the inbox). Being named by a friend, resolving a code or having a reader read does not count. The cleanup job expires an identity whose `last_used_at` is `IDENTITY_RETENTION_DAYS` old |
 | Expiring an identity | The same procedure as removing a device (`DELETE /identities/{id}`): sessions, challenges, open codes and grants addressed to it are deleted, the row is marked expired and stays. When it was the last active device of its person, all friendships of the person end with `identity_expired` and its pending requests are cancelled; friends see `state: ended, endedReason: identity_expired` and the peer device with `state: expired`. A sharer who tries to upload grants to such a friendship gets `410 identity_expired` (not `friendship_ended`); `GET /friendships/{id}` keeps answering `friendship_ended` |
 | Deleting key rows | An expired identity row is deleted after `TOMBSTONE_RETENTION_DAYS` only if its person has no active device and no friendship, request, reader or pending grant refers to it. Until then friends can still verify endorsement chains. Readers keep their `identityId`, so a grant reader is not mistaken for an invite reader |
-| Readers of an expired identity | Not revoked. The reader rule of section 11 applies, and the use of the identity counts as use of a grant reader, so the reader of a device that logs in often is not deleted although the token itself was not used |
+| Readers of an expired identity | Revoked when its friendship ends (last device of the person). While the person has another active device they are not revoked: the reader rule of section 11 applies, and the use of the identity counts as use of a grant reader, so the reader of a device that logs in often is not deleted although the token itself was not used |
 | Retention of unredeemed grants | `GRANT_RETENTION_DAYS` (90) is independent of the identity: a grant waits in the inbox of an identity that is used at least once within `IDENTITY_RETENTION_DAYS`. With the defaults an MCP server that only fetches its inbox during a user request neither loses its identity nor its grants within 90 days |
 

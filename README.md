@@ -113,7 +113,7 @@ Link-less sharing (see the [spec](docs/link-less-sharing.md#11-retention-and-con
 | Friend request pending | Expires after **7 days**; decided and expired requests stay visible for **30 days** | `FRIEND_REQUEST_TTL_DAYS=7`, `TOMBSTONE_RETENTION_DAYS=30` |
 | Ended friendship | Tombstone for **30 days**, so both persons see what happened | `TOMBSTONE_RETENTION_DAYS=30` |
 | Grant not redeemed | Expires after **90 days** (long enough for recipients that fetch their inbox rarely), deleted a day later; a redeemed grant keeps only an empty marker for **30 days** | `GRANT_RETENTION_DAYS=90`, `TOMBSTONE_RETENTION_DAYS=30` |
-| Identity key not used | Expires after **12 months** without a login or an authenticated request. Grants for it are deleted; when it was the last device of its person, the friendships end with `identity_expired` (tombstone for **30 days**). The key row is deleted once nothing refers to it | `IDENTITY_RETENTION_DAYS=365` |
+| Identity key not used | Expires after **12 months** without a login or an authenticated request. Grants for it are deleted; when it was the last device of its person, the friendships end with `identity_expired` (tombstone for **30 days**) and their readers are revoked at once. The key row is deleted once nothing refers to it | `IDENTITY_RETENTION_DAYS=365` |
 
 A share whose owner disappears becomes a tombstone first, so friends see "ended" for another 30 days before it goes.
 

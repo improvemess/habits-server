@@ -109,7 +109,8 @@ export const openApiPaths = mergePaths(
     description: [
       "Removes a device of the caller's person, or the caller itself. Its sessions and",
       'challenges are deleted and it can not log in again. If it was the last active device of',
-      'the person, all friendships of the person end (`identity_expired`).',
+      'the person, all friendships of the person end (`identity_expired`) and the readers of both',
+      'directions are revoked.',
     ].join(' '),
     auth: 'session',
     pathParams: { identityId: 'Identity (device) to remove' },
