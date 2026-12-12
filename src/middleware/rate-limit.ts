@@ -20,7 +20,7 @@ function limiter(limit: number, skipSuccessfulRequests: boolean): RequestHandler
 export const apiRateLimit = (limit: number): RequestHandler => limiter(limit, false);
 
 /**
- * Strict limit for endpoints that check secrets (owner secret, invite code).
+ * Strict limit for endpoints that check secrets (owner secret, friend code).
  * Only failed attempts count, so legitimate retries are never blocked.
  */
 export const secretRateLimit = (limit: number): RequestHandler => limiter(limit, true);

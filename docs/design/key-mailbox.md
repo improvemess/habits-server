@@ -1,5 +1,8 @@
 # Design spike: automatic key hand-off to a trusted friend (mailbox)
 
+> Historical spike, not implemented. Invite links, which it builds on, have been removed; see
+> [link-less-sharing.md](../link-less-sharing.md).
+
 Status: spike, no implementation. **Superseded by [link-less-sharing.md](../link-less-sharing.md)**, which puts the inbox on habits-server. Issue: improvemess/habits-server#22.
 Recommendation: **no-go for now**, revisit after the MVP of the remote MCP server (see the end).
 

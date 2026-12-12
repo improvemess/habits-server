@@ -2,7 +2,7 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import {
   DAY,
-  addReader,
+  addInviteReader,
   bearer,
   createHarness,
   createOwner,
@@ -122,7 +122,7 @@ describe('removing the access of a friend to one share', () => {
           .expect(201)
       ).body.grants[0].grantId as string,
     ).expect(201);
-    const invited = await addReader(app, sharer.owner, sharer.shareId);
+    const invited = addInviteReader(app, sharer.shareId);
 
     await revokeFriend(app, sharer).expect(204);
     await readShare(app, second, secondReader.body.readerToken as string).expect(200);
@@ -210,7 +210,7 @@ describe('removing the access of a friend to one share', () => {
     const { app } = harness();
     const owner = await createOwner(app);
     const shareId = await createShare(app, owner);
-    const reader = await addReader(app, owner, shareId);
+    const reader = addInviteReader(app, shareId);
     await request(app)
       .delete(`/api/v1/shares/${shareId}/readers/${reader.readerId}`)
       .set('Authorization', bearer(owner.deviceToken))
@@ -279,7 +279,7 @@ describe('removing a friend', () => {
   it('leaves invite readers and the readers of other friends alone', async () => {
     const { app } = harness();
     const sharer = await setupSharer(app);
-    const invited = await addReader(app, sharer.owner, sharer.shareId);
+    const invited = addInviteReader(app, sharer.shareId);
     await request(app)
       .delete(`/api/v1/friendships/${sharer.friendship.friendshipId}`)
       .set(...auth(sharer.person.token))
@@ -387,7 +387,7 @@ describe('key rotation', () => {
     const { app } = harness();
     const sharer = await setupSharer(app);
     const token = await grantAccess(app, sharer);
-    const invited = await addReader(app, sharer.owner, sharer.shareId);
+    const invited = addInviteReader(app, sharer.shareId);
     await rotate(app, sharer, { keyRevision: 2, meta: 'v1.bmV3' }).expect(200);
 
     for (const stale of [token, invited.readerToken]) {
