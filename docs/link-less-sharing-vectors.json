@@ -186,5 +186,613 @@
     "habitsServerHosted": "https://habits.example.com/habits/friend/Zq3v1mT0cX8yWb2nA5rK4g#fp=158585780951736173157190013803370198175944679863226805195473&v=1",
     "thirdPartyHosted": "https://mcp.example.org/friend#s=https%3A%2F%2Fhabits.example.com%2Fhabits&c=Zq3v1mT0cX8yWb2nA5rK4g&fp=158585780951736173157190013803370198175944679863226805195473&v=1",
     "customScheme": "improvemess-habits://friend?s=https%3A%2F%2Fhabits.example.com%2Fhabits&c=Zq3v1mT0cX8yWb2nA5rK4g&fp=158585780951736173157190013803370198175944679863226805195473&v=1"
+  },
+  "sas": {
+    "length": 7,
+    "server": "https://habits.example.com/habits",
+    "code": "Zq3v1mT0cX8yWb2nA5rK4g",
+    "issuerFingerprint": "158585780951736173157190013803370198175944679863226805195473",
+    "requesterFingerprint": "084723888308934708575006657291598409693060654272711481412300",
+    "issuerNonce": "rns9MYkAIUxd7gR0jh8Im7EUS0m_IdhysA1ikfML5-Y",
+    "requesterNonce": "5IU9NzTB6Z0vgxucx2LNsGjo3ugnEYCv5vSizgyNGgU",
+    "commitMessage": "improvemess-habits-share:v1:sas-commit\nhttps://habits.example.com/habits\n158585780951736173157190013803370198175944679863226805195473\nrns9MYkAIUxd7gR0jh8Im7EUS0m_IdhysA1ikfML5-Y",
+    "commitment": "lWs4ZMKMSEvxkXfFn_vROd8g9MT1my0zafxhTzlZv3s",
+    "message": "improvemess-habits-share:v1:sas\nhttps://habits.example.com/habits\nZq3v1mT0cX8yWb2nA5rK4g\n158585780951736173157190013803370198175944679863226805195473\n084723888308934708575006657291598409693060654272711481412300\nrns9MYkAIUxd7gR0jh8Im7EUS0m_IdhysA1ikfML5-Y\n5IU9NzTB6Z0vgxucx2LNsGjo3ugnEYCv5vSizgyNGgU",
+    "digestHex": "ad7f00c37ef6617d39145f4e4511181090548f3ae0e343c2499d7dd7980d2d6a",
+    "indices": [
+      43,
+      23,
+      60,
+      0,
+      48,
+      55,
+      59
+    ],
+    "ids": [
+      "pencil",
+      "banana",
+      "anchor",
+      "dog",
+      "hammer",
+      "trophy",
+      "bell"
+    ],
+    "emojis": [
+      "✏️",
+      "🍌",
+      "⚓",
+      "🐶",
+      "🔨",
+      "🏆",
+      "🔔"
+    ],
+    "commitmentMismatch": [
+      {
+        "name": "other issuer keys",
+        "server": "https://habits.example.com/habits",
+        "issuerFingerprint": "372120442702798843424679462564869050060919576755814501109328",
+        "issuerNonce": "rns9MYkAIUxd7gR0jh8Im7EUS0m_IdhysA1ikfML5-Y",
+        "commitment": "ilaEFYiteYMid4aLQuPjnWcODi-CZQbhtQw3o1kWaPc"
+      },
+      {
+        "name": "other revealed value",
+        "server": "https://habits.example.com/habits",
+        "issuerFingerprint": "158585780951736173157190013803370198175944679863226805195473",
+        "issuerNonce": "mzsgqt-nKFAAjzLy8I3wf1zzvVb2acIC-yOEY21nlSY",
+        "commitment": "NDmfQHMIWNnlwQFYgz2cprwRYFVNCMfM8V7aqIG6sUs"
+      },
+      {
+        "name": "other server",
+        "server": "https://other.example.org",
+        "issuerFingerprint": "158585780951736173157190013803370198175944679863226805195473",
+        "issuerNonce": "rns9MYkAIUxd7gR0jh8Im7EUS0m_IdhysA1ikfML5-Y",
+        "commitment": "4HCe73UQ1MdQz7l50dJzTrozCZg9sgmfT9JhZT224iA"
+      }
+    ],
+    "different": [
+      {
+        "name": "roles swapped",
+        "server": "https://habits.example.com/habits",
+        "code": "Zq3v1mT0cX8yWb2nA5rK4g",
+        "issuerFingerprint": "084723888308934708575006657291598409693060654272711481412300",
+        "requesterFingerprint": "158585780951736173157190013803370198175944679863226805195473",
+        "issuerNonce": "rns9MYkAIUxd7gR0jh8Im7EUS0m_IdhysA1ikfML5-Y",
+        "requesterNonce": "5IU9NzTB6Z0vgxucx2LNsGjo3ugnEYCv5vSizgyNGgU",
+        "indices": [
+          52,
+          23,
+          45,
+          21,
+          2,
+          6,
+          4
+        ]
+      },
+      {
+        "name": "other requester keys (man in the middle)",
+        "server": "https://habits.example.com/habits",
+        "code": "Zq3v1mT0cX8yWb2nA5rK4g",
+        "issuerFingerprint": "158585780951736173157190013803370198175944679863226805195473",
+        "requesterFingerprint": "372120442702798843424679462564869050060919576755814501109328",
+        "issuerNonce": "rns9MYkAIUxd7gR0jh8Im7EUS0m_IdhysA1ikfML5-Y",
+        "requesterNonce": "5IU9NzTB6Z0vgxucx2LNsGjo3ugnEYCv5vSizgyNGgU",
+        "indices": [
+          57,
+          28,
+          1,
+          5,
+          34,
+          51,
+          18
+        ]
+      },
+      {
+        "name": "other friend code",
+        "server": "https://habits.example.com/habits",
+        "code": "Aq3v1mT0cX8yWb2nA5rK4g",
+        "issuerFingerprint": "158585780951736173157190013803370198175944679863226805195473",
+        "requesterFingerprint": "084723888308934708575006657291598409693060654272711481412300",
+        "issuerNonce": "rns9MYkAIUxd7gR0jh8Im7EUS0m_IdhysA1ikfML5-Y",
+        "requesterNonce": "5IU9NzTB6Z0vgxucx2LNsGjo3ugnEYCv5vSizgyNGgU",
+        "indices": [
+          23,
+          62,
+          18,
+          19,
+          31,
+          39,
+          2
+        ]
+      },
+      {
+        "name": "other requester value",
+        "server": "https://habits.example.com/habits",
+        "code": "Zq3v1mT0cX8yWb2nA5rK4g",
+        "issuerFingerprint": "158585780951736173157190013803370198175944679863226805195473",
+        "requesterFingerprint": "084723888308934708575006657291598409693060654272711481412300",
+        "issuerNonce": "rns9MYkAIUxd7gR0jh8Im7EUS0m_IdhysA1ikfML5-Y",
+        "requesterNonce": "mzsgqt-nKFAAjzLy8I3wf1zzvVb2acIC-yOEY21nlSY",
+        "indices": [
+          54,
+          38,
+          8,
+          7,
+          55,
+          30,
+          32
+        ]
+      },
+      {
+        "name": "other server",
+        "server": "https://other.example.org",
+        "code": "Zq3v1mT0cX8yWb2nA5rK4g",
+        "issuerFingerprint": "158585780951736173157190013803370198175944679863226805195473",
+        "requesterFingerprint": "084723888308934708575006657291598409693060654272711481412300",
+        "issuerNonce": "rns9MYkAIUxd7gR0jh8Im7EUS0m_IdhysA1ikfML5-Y",
+        "requesterNonce": "5IU9NzTB6Z0vgxucx2LNsGjo3ugnEYCv5vSizgyNGgU",
+        "indices": [
+          26,
+          43,
+          6,
+          20,
+          47,
+          16,
+          41
+        ]
+      }
+    ],
+    "bitExtraction": [
+      {
+        "digestHex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "indices": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "digestHex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "indices": [
+          63,
+          63,
+          63,
+          63,
+          63,
+          63,
+          63
+        ]
+      },
+      {
+        "digestHex": "0420c41461c00000000000000000000000000000000000000000000000000000",
+        "indices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      {
+        "digestHex": "fc00000000000000000000000000000000000000000000000000000000000000",
+        "indices": [
+          63,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "digestHex": "00000000003fffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "indices": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "friendLinks": {
+      "habitsServerHosted": "https://habits.example.com/habits/friend/Zq3v1mT0cX8yWb2nA5rK4g#fp=158585780951736173157190013803370198175944679863226805195473&v=1&sas=1",
+      "thirdPartyHosted": "https://mcp.example.org/friend#s=https%3A%2F%2Fhabits.example.com%2Fhabits&c=Zq3v1mT0cX8yWb2nA5rK4g&fp=158585780951736173157190013803370198175944679863226805195473&v=1&sas=1",
+      "customScheme": "improvemess-habits://friend?s=https%3A%2F%2Fhabits.example.com%2Fhabits&c=Zq3v1mT0cX8yWb2nA5rK4g&fp=158585780951736173157190013803370198175944679863226805195473&v=1&sas=1"
+    },
+    "emojiTable": [
+      {
+        "index": 0,
+        "id": "dog",
+        "emoji": "🐶",
+        "name": "Dog"
+      },
+      {
+        "index": 1,
+        "id": "cat",
+        "emoji": "🐱",
+        "name": "Cat"
+      },
+      {
+        "index": 2,
+        "id": "lion",
+        "emoji": "🦁",
+        "name": "Lion"
+      },
+      {
+        "index": 3,
+        "id": "horse",
+        "emoji": "🐎",
+        "name": "Horse"
+      },
+      {
+        "index": 4,
+        "id": "unicorn",
+        "emoji": "🦄",
+        "name": "Unicorn"
+      },
+      {
+        "index": 5,
+        "id": "pig",
+        "emoji": "🐷",
+        "name": "Pig"
+      },
+      {
+        "index": 6,
+        "id": "elephant",
+        "emoji": "🐘",
+        "name": "Elephant"
+      },
+      {
+        "index": 7,
+        "id": "rabbit",
+        "emoji": "🐰",
+        "name": "Rabbit"
+      },
+      {
+        "index": 8,
+        "id": "panda",
+        "emoji": "🐼",
+        "name": "Panda"
+      },
+      {
+        "index": 9,
+        "id": "rooster",
+        "emoji": "🐓",
+        "name": "Rooster"
+      },
+      {
+        "index": 10,
+        "id": "penguin",
+        "emoji": "🐧",
+        "name": "Penguin"
+      },
+      {
+        "index": 11,
+        "id": "turtle",
+        "emoji": "🐢",
+        "name": "Turtle"
+      },
+      {
+        "index": 12,
+        "id": "fish",
+        "emoji": "🐟",
+        "name": "Fish"
+      },
+      {
+        "index": 13,
+        "id": "octopus",
+        "emoji": "🐙",
+        "name": "Octopus"
+      },
+      {
+        "index": 14,
+        "id": "butterfly",
+        "emoji": "🦋",
+        "name": "Butterfly"
+      },
+      {
+        "index": 15,
+        "id": "flower",
+        "emoji": "🌷",
+        "name": "Flower"
+      },
+      {
+        "index": 16,
+        "id": "tree",
+        "emoji": "🌳",
+        "name": "Tree"
+      },
+      {
+        "index": 17,
+        "id": "cactus",
+        "emoji": "🌵",
+        "name": "Cactus"
+      },
+      {
+        "index": 18,
+        "id": "mushroom",
+        "emoji": "🍄",
+        "name": "Mushroom"
+      },
+      {
+        "index": 19,
+        "id": "globe",
+        "emoji": "🌏",
+        "name": "Globe"
+      },
+      {
+        "index": 20,
+        "id": "moon",
+        "emoji": "🌙",
+        "name": "Moon"
+      },
+      {
+        "index": 21,
+        "id": "cloud",
+        "emoji": "☁️",
+        "name": "Cloud"
+      },
+      {
+        "index": 22,
+        "id": "fire",
+        "emoji": "🔥",
+        "name": "Fire"
+      },
+      {
+        "index": 23,
+        "id": "banana",
+        "emoji": "🍌",
+        "name": "Banana"
+      },
+      {
+        "index": 24,
+        "id": "apple",
+        "emoji": "🍎",
+        "name": "Apple"
+      },
+      {
+        "index": 25,
+        "id": "strawberry",
+        "emoji": "🍓",
+        "name": "Strawberry"
+      },
+      {
+        "index": 26,
+        "id": "corn",
+        "emoji": "🌽",
+        "name": "Corn"
+      },
+      {
+        "index": 27,
+        "id": "pizza",
+        "emoji": "🍕",
+        "name": "Pizza"
+      },
+      {
+        "index": 28,
+        "id": "cake",
+        "emoji": "🎂",
+        "name": "Cake"
+      },
+      {
+        "index": 29,
+        "id": "heart",
+        "emoji": "❤️",
+        "name": "Heart"
+      },
+      {
+        "index": 30,
+        "id": "smiley",
+        "emoji": "😀",
+        "name": "Smiley"
+      },
+      {
+        "index": 31,
+        "id": "robot",
+        "emoji": "🤖",
+        "name": "Robot"
+      },
+      {
+        "index": 32,
+        "id": "hat",
+        "emoji": "🎩",
+        "name": "Hat"
+      },
+      {
+        "index": 33,
+        "id": "glasses",
+        "emoji": "👓",
+        "name": "Glasses"
+      },
+      {
+        "index": 34,
+        "id": "spanner",
+        "emoji": "🔧",
+        "name": "Spanner"
+      },
+      {
+        "index": 35,
+        "id": "santa",
+        "emoji": "🎅",
+        "name": "Santa"
+      },
+      {
+        "index": 36,
+        "id": "thumbs_up",
+        "emoji": "👍",
+        "name": "Thumbs Up"
+      },
+      {
+        "index": 37,
+        "id": "umbrella",
+        "emoji": "☂️",
+        "name": "Umbrella"
+      },
+      {
+        "index": 38,
+        "id": "hourglass",
+        "emoji": "⌛",
+        "name": "Hourglass"
+      },
+      {
+        "index": 39,
+        "id": "clock",
+        "emoji": "⏰",
+        "name": "Clock"
+      },
+      {
+        "index": 40,
+        "id": "gift",
+        "emoji": "🎁",
+        "name": "Gift"
+      },
+      {
+        "index": 41,
+        "id": "light_bulb",
+        "emoji": "💡",
+        "name": "Light Bulb"
+      },
+      {
+        "index": 42,
+        "id": "book",
+        "emoji": "📕",
+        "name": "Book"
+      },
+      {
+        "index": 43,
+        "id": "pencil",
+        "emoji": "✏️",
+        "name": "Pencil"
+      },
+      {
+        "index": 44,
+        "id": "paperclip",
+        "emoji": "📎",
+        "name": "Paperclip"
+      },
+      {
+        "index": 45,
+        "id": "scissors",
+        "emoji": "✂️",
+        "name": "Scissors"
+      },
+      {
+        "index": 46,
+        "id": "lock",
+        "emoji": "🔒",
+        "name": "Lock"
+      },
+      {
+        "index": 47,
+        "id": "key",
+        "emoji": "🔑",
+        "name": "Key"
+      },
+      {
+        "index": 48,
+        "id": "hammer",
+        "emoji": "🔨",
+        "name": "Hammer"
+      },
+      {
+        "index": 49,
+        "id": "telephone",
+        "emoji": "☎️",
+        "name": "Telephone"
+      },
+      {
+        "index": 50,
+        "id": "flag",
+        "emoji": "🏁",
+        "name": "Flag"
+      },
+      {
+        "index": 51,
+        "id": "train",
+        "emoji": "🚂",
+        "name": "Train"
+      },
+      {
+        "index": 52,
+        "id": "bicycle",
+        "emoji": "🚲",
+        "name": "Bicycle"
+      },
+      {
+        "index": 53,
+        "id": "aeroplane",
+        "emoji": "✈️",
+        "name": "Aeroplane"
+      },
+      {
+        "index": 54,
+        "id": "rocket",
+        "emoji": "🚀",
+        "name": "Rocket"
+      },
+      {
+        "index": 55,
+        "id": "trophy",
+        "emoji": "🏆",
+        "name": "Trophy"
+      },
+      {
+        "index": 56,
+        "id": "ball",
+        "emoji": "⚽",
+        "name": "Ball"
+      },
+      {
+        "index": 57,
+        "id": "guitar",
+        "emoji": "🎸",
+        "name": "Guitar"
+      },
+      {
+        "index": 58,
+        "id": "trumpet",
+        "emoji": "🎺",
+        "name": "Trumpet"
+      },
+      {
+        "index": 59,
+        "id": "bell",
+        "emoji": "🔔",
+        "name": "Bell"
+      },
+      {
+        "index": 60,
+        "id": "anchor",
+        "emoji": "⚓",
+        "name": "Anchor"
+      },
+      {
+        "index": 61,
+        "id": "headphones",
+        "emoji": "🎧",
+        "name": "Headphones"
+      },
+      {
+        "index": 62,
+        "id": "folder",
+        "emoji": "📁",
+        "name": "Folder"
+      },
+      {
+        "index": 63,
+        "id": "pin",
+        "emoji": "📌",
+        "name": "Pin"
+      }
+    ]
   }
 }
