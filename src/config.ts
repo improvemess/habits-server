@@ -6,6 +6,37 @@ const HOUR_MS = 60 * 60 * 1000;
 const days = (fallback: number): z.ZodDefault<z.ZodCoercedNumber> =>
   z.coerce.number().int().positive().default(fallback);
 
+/** An Android app that may verify the domain of this server for its App Links. */
+export interface AndroidAppLink {
+  packageName: string;
+  /** SHA-256 fingerprints of the signing certificates, upper-case and colon-separated. */
+  fingerprints: string[];
+}
+
+/** `<package>:<SHA-256 fingerprint>`, the fingerprint as `keytool` prints it. */
+const APP_LINK_PATTERN =
+  /^([A-Za-z]\w*(?:\.[A-Za-z]\w*)+):((?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2})$/;
+
+const androidAppLinks = z
+  .string()
+  .default('')
+  .transform((value, context): AndroidAppLink[] => {
+    const apps = new Map<string, string[]>();
+    for (const item of value.split(',').map((part) => part.trim())) {
+      if (item === '') continue;
+      const [, packageName, fingerprint] = APP_LINK_PATTERN.exec(item) ?? [];
+      if (packageName === undefined || fingerprint === undefined) {
+        context.addIssue({
+          code: 'custom',
+          message: 'ANDROID_APP_LINKS entries must be <package>:<SHA-256 fingerprint>',
+        });
+        return z.NEVER;
+      }
+      apps.set(packageName, [...(apps.get(packageName) ?? []), fingerprint.toUpperCase()]);
+    }
+    return [...apps].map(([packageName, fingerprints]) => ({ packageName, fingerprints }));
+  });
+
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(0).max(65535).default(3000),
   BASE_PATH: z
@@ -32,6 +63,7 @@ const envSchema = z.object({
     }),
   DATABASE_PATH: z.string().min(1).default('./data/habits.db'),
   APP_DOWNLOAD_URL: z.url().default('https://github.com/improvemess/habits/releases'),
+  ANDROID_APP_LINKS: androidAppLinks,
   INVITE_TTL_DAYS: days(7),
   TOMBSTONE_RETENTION_DAYS: days(30),
   SHARE_INACTIVE_AFTER_DAYS: days(90),
@@ -95,6 +127,8 @@ export interface Config {
   databasePath: string;
   /** Where the invite landing page tells friends to get the app. */
   appDownloadUrl: string;
+  /** Apps listed in `/.well-known/assetlinks.json`; empty = the file does not exist. */
+  androidAppLinks: AndroidAppLink[];
   retention: Retention;
   friends: FriendsConfig;
   cleanupInterval: number;
@@ -114,6 +148,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     trustProxy: e.TRUST_PROXY,
     databasePath: e.DATABASE_PATH,
     appDownloadUrl: e.APP_DOWNLOAD_URL,
+    androidAppLinks: e.ANDROID_APP_LINKS,
     retention: {
       inviteTtl: e.INVITE_TTL_DAYS * DAY_MS,
       tombstone: e.TOMBSTONE_RETENTION_DAYS * DAY_MS,

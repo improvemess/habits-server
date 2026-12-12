@@ -1,8 +1,10 @@
 import { Router, type Request, type Response } from 'express';
 import type { OpenAPIV3_1 } from 'openapi-types';
+import { type AndroidAppLink } from '../config.js';
+import { notFound } from '../errors.js';
 import { mergePaths, operation } from '../openapi/operation.js';
 import { z } from 'zod';
-import { discoverySchema, healthSchema, versionSchema } from '../schemas.js';
+import { assetLinksSchema, discoverySchema, healthSchema, versionSchema } from '../schemas.js';
 
 const API_VERSIONS = ['v1'];
 
@@ -17,6 +19,9 @@ const DISCOVERY_PATH = '/.well-known/improvemess-habits-server';
  * Removed once no supported app version calls it (improvemess/habits-share-server#6).
  */
 const LEGACY_DISCOVERY_PATH = '/.well-known/uhabits-server';
+
+/** Android reads this to verify App Links; always at the root of a domain. */
+const ASSET_LINKS_PATH = '/.well-known/assetlinks.json';
 
 const discoveryDescription = [
   'The app calls this before it uses a server, e.g. after the user entered a server URL or',
@@ -70,6 +75,22 @@ export const openApiPaths = mergePaths(
   }),
   operation({
     method: 'get',
+    path: ASSET_LINKS_PATH,
+    tag: 'System',
+    summary: 'Android App Links',
+    description: [
+      'Digital Asset Links of the apps in `ANDROID_APP_LINKS`, so that Android opens friends links',
+      'of this domain in the app. Android only reads it at the root of a domain: with a `BASE_PATH`',
+      'the reverse proxy has to map the root path to this one.',
+    ].join(' '),
+    auth: 'none',
+    responses: {
+      200: { description: 'Apps allowed to open links of this domain', schema: assetLinksSchema },
+    },
+    errors: { 404: 'No app is configured' },
+  }),
+  operation({
+    method: 'get',
     path: '/openapi.json',
     tag: 'System',
     summary: 'OpenAPI specification',
@@ -85,8 +106,25 @@ export const openApiPaths = mergePaths(
   }),
 );
 
-export function createSystemRouter(spec: OpenAPIV3_1.Document, basePath: string): Router {
+export function createSystemRouter(
+  spec: OpenAPIV3_1.Document,
+  basePath: string,
+  androidAppLinks: AndroidAppLink[],
+): Router {
   const router = Router();
+  const assetLinks = androidAppLinks.map((app) => ({
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: {
+      namespace: 'android_app',
+      package_name: app.packageName,
+      sha256_cert_fingerprints: app.fingerprints,
+    },
+  }));
+
+  router.get(ASSET_LINKS_PATH, (_req: Request, res: Response) => {
+    if (assetLinks.length === 0) throw notFound('No app links are configured');
+    res.json(assetLinks);
+  });
 
   router.get('/', (_req: Request, res: Response) => {
     res.redirect(302, `${basePath}/docs`);

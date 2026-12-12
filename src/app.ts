@@ -78,7 +78,7 @@ export function createRouters(
   /** The normalized base URL that signed messages of the friends protocol are bound to. */
   const serverUrl: ServerUrl = (req) => normalizeServerUrl(baseUrl(req));
   return [
-    { prefix: '', router: createSystemRouter(spec, config.basePath) },
+    { prefix: '', router: createSystemRouter(spec, config.basePath, config.androidAppLinks) },
     { prefix: '', router: createInvitePageRouter(services.shares, config.appDownloadUrl) },
     {
       prefix: '',

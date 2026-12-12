@@ -64,6 +64,32 @@ export const versionSchema = z
   .object({ version: z.string() })
   .meta({ examples: [{ version: '1.0.0' }] });
 
+export const assetLinksSchema = z
+  .array(
+    z.object({
+      relation: z.array(z.string()),
+      target: z.object({
+        namespace: z.literal('android_app'),
+        package_name: z.string(),
+        sha256_cert_fingerprints: z.array(z.string()),
+      }),
+    }),
+  )
+  .meta({
+    examples: [
+      [
+        {
+          relation: ['delegate_permission/common.handle_all_urls'],
+          target: {
+            namespace: 'android_app',
+            package_name: 'com.improvemess.habits',
+            sha256_cert_fingerprints: ['<SHA-256 fingerprint of the signing certificate>'],
+          },
+        },
+      ],
+    ],
+  });
+
 export const discoverySchema = z
   .object({
     apiVersions: z.array(z.string()).meta({ description: 'Supported API versions' }),

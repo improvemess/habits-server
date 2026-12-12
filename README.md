@@ -64,6 +64,18 @@ Put it behind a reverse proxy that terminates **HTTPS**, because the app only ta
 
 To serve the server below a path (e.g. `https://example.com/habits`), set `BASE_PATH=/habits`. Every route then moves below that path, including `/.well-known/improvemess-habits-server`, `/docs` and `/invite/…`. In the app, enter the full base URL `https://example.com/habits`.
 
+## Android App Links
+
+For Android to open a link of your domain (such as a friends link) directly in the app, the domain has to name the app in `/.well-known/assetlinks.json`. Set `ANDROID_APP_LINKS` to one or more `<package>:<fingerprint>` pairs, separated by commas; the fingerprint is the SHA-256 fingerprint of the signing certificate, as `keytool -list -v -keystore <keystore>` prints it (32 colon-separated bytes). Repeat the package for several certificates, for example:
+
+```bash
+ANDROID_APP_LINKS="com.improvemess.habits:<release fingerprint>,com.improvemess.habits.debug:<debug fingerprint>"
+```
+
+Without the variable the file does not exist. The app also has to declare your host in its manifest; for other hosts the landing page offers the app link instead.
+
+Android only looks at the **root of the domain**. With `BASE_PATH=/habits` the server answers at `/habits/.well-known/assetlinks.json`, so let the reverse proxy rewrite `/.well-known/assetlinks.json` to that path.
+
 ## Configuration
 
 All settings are environment variables; see [.env.example](.env.example).
@@ -76,6 +88,7 @@ All settings are environment variables; see [.env.example](.env.example).
 | `TRUST_PROXY` | `false` | Express `trust proxy` (`true`, `false`, hop count or subnet list) |
 | `DATABASE_PATH` | `./data/habits.db` (`/data/habits.db` in Docker) | SQLite file. A `uhabits.db` from before the rename in the same directory is renamed to `habits.db` on start. |
 | `APP_DOWNLOAD_URL` | GitHub releases of Improvemess Habits | Link shown on the invite and friends link landing pages |
+| `ANDROID_APP_LINKS` | *(empty)* | Android apps for `/.well-known/assetlinks.json`, see [Android App Links](#android-app-links); empty = `404` |
 | `RATE_LIMIT_API` | `600` | Requests per 15 minutes and IP for `/api` |
 | `RATE_LIMIT_SECRETS` | `20` | **Failed** attempts per 15 minutes and IP on endpoints that check secrets |
 | `RATE_LIMIT_IDENTITIES` | `10` | Registrations of identities per 15 minutes and IP (every request counts) |
