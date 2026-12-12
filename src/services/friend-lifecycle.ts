@@ -34,6 +34,21 @@ export function revokeReaders(
   return Number(result.changes);
 }
 
+/** Drops the unanswered write requests whose `column` equals `value`, optionally of one share. */
+export function dropPendingWriteRequests(
+  db: Database,
+  selector: {
+    column: 'share_id' | 'friendship_id' | 'sender_identity_id';
+    value: string;
+    shareId?: string;
+  },
+): void {
+  db.prepare(
+    `DELETE FROM write_requests
+     WHERE acked_at IS NULL AND ${selector.column} = ? AND (? IS NULL OR share_id = ?)`,
+  ).run(selector.value, selector.shareId ?? null, selector.shareId ?? null);
+}
+
 /**
  * Turns the readers that were not used since `unusedSince` into tombstones. A reader of a grant
  * counts as used while its device identity is used (spec section 11). Returns how many expired.
@@ -72,6 +87,8 @@ export function endFriendship(
   // grants between the two persons must not be redeemable any more
   db.prepare('DELETE FROM grants WHERE friendship_id = ?').run(friendshipId);
   db.prepare('DELETE FROM share_writers WHERE friendship_id = ?').run(friendshipId);
+  // the answered ones go too
+  db.prepare('DELETE FROM write_requests WHERE friendship_id = ?').run(friendshipId);
   // an ended friendship takes the readers of both directions with it at once (spec 7.2)
   revokeReaders(
     db,
@@ -116,6 +133,7 @@ export function expireIdentity(db: Database, identityId: string, now: number): v
   db.prepare('DELETE FROM challenges WHERE identity_id = ?').run(identityId);
   db.prepare('DELETE FROM friend_codes WHERE identity_id = ?').run(identityId);
   db.prepare('DELETE FROM grants WHERE recipient_identity_id = ?').run(identityId);
+  dropPendingWriteRequests(db, { column: 'sender_identity_id', value: identityId });
   const identity = db.prepare('SELECT person_id FROM identities WHERE id = ?').get(identityId) as
     { person_id: string } | undefined;
   if (identity === undefined) return;

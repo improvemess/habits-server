@@ -16,6 +16,8 @@ describe('loadConfig', () => {
       friendRequestTtl: 7 * DAY,
       grant: 90 * DAY,
       identity: 365 * DAY,
+      writeRequest: 14 * DAY,
+      writeAck: 7 * DAY,
     });
     expect(config.cleanupInterval).toBe(DAY);
     expect(config.basePath).toBe('');
@@ -31,6 +33,8 @@ describe('loadConfig', () => {
       maxFriendCodesPerIdentity: 5,
       maxPendingRequests: 20,
       maxFriendsPerPerson: 200,
+      maxPendingWriteRequests: 100,
+      writesPerHour: 60,
     });
     expect(config.rateLimit.friendRequests).toBe(10);
     expect(config.rateLimit.identities).toBe(10);

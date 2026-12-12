@@ -1034,3 +1034,127 @@ export const grantRedeemedSchema = redeemedSchema
       },
     ],
   });
+
+// --- write requests and acknowledgements (docs/link-less-sharing.md section 17) ---
+
+const WRITE_PAYLOAD_MAX = 1024;
+const EXAMPLE_WRITE_REQUEST_ID = '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
+const EXAMPLE_WRITE_ID = '3f2a9c1e-7b4d-4e8a-9c2f-5a6b7c8d9e0f';
+
+const writePayload = ciphertext(WRITE_PAYLOAD_MAX).meta({
+  description: 'Sealed with the share key, `v1.` + base64url. The server cannot read it.',
+});
+
+const writeKeyRevision = z.number().int().min(1).meta({
+  description: 'Key revision of the share key the payload is sealed with',
+});
+
+const writeSubmission = {
+  requestId: uuidV4.meta({
+    description: 'Drawn once per intended write by the sender and reused for every retry',
+  }),
+  keyRevision: writeKeyRevision,
+  payload: writePayload,
+  signature,
+};
+
+export const writeRequestBodySchema = z.object(writeSubmission).meta({
+  examples: [
+    {
+      requestId: EXAMPLE_WRITE_ID,
+      keyRevision: 1,
+      payload: EXAMPLE_CIPHERTEXT,
+      signature: EXAMPLE_SIGNATURE,
+    },
+  ],
+});
+
+export const writeAckBodySchema = z
+  .object({
+    signerIdentityId: uuidV4.meta({ description: 'Identity of the owner device that signed' }),
+    keyRevision: writeKeyRevision,
+    payload: writePayload,
+    signature,
+  })
+  .meta({
+    examples: [
+      {
+        signerIdentityId: EXAMPLE_IDENTITY_ID,
+        keyRevision: 1,
+        payload: EXAMPLE_CIPHERTEXT,
+        signature: EXAMPLE_SIGNATURE,
+      },
+    ],
+  });
+
+const senderWriteRequest = z.object({
+  writeRequestId: uuidV4,
+  shareId: uuidV4,
+  ...writeSubmission,
+  state: z.enum(['pending', 'acked']),
+  createdAt: timestamp,
+  ack: z
+    .object({
+      keyRevision: writeKeyRevision,
+      signerIdentityId: uuidV4,
+      payload: writePayload,
+      signature,
+      ackedAt: timestamp,
+    })
+    .nullable(),
+});
+
+const EXAMPLE_SENDER_REQUEST = {
+  writeRequestId: EXAMPLE_WRITE_REQUEST_ID,
+  requestId: EXAMPLE_WRITE_ID,
+  shareId: EXAMPLE_SHARE_ID,
+  keyRevision: 1,
+  payload: EXAMPLE_CIPHERTEXT,
+  signature: EXAMPLE_SIGNATURE,
+  state: 'pending',
+  createdAt: '2026-12-01T10:00:00.000Z',
+  ack: null,
+};
+
+export const writeRequestSchema = senderWriteRequest.meta({ examples: [EXAMPLE_SENDER_REQUEST] });
+
+export const writeRequestsSchema = z
+  .object({ writeRequests: z.array(senderWriteRequest) })
+  .meta({ examples: [{ writeRequests: [EXAMPLE_SENDER_REQUEST] }] });
+
+export const pendingWriteRequestsQuerySchema = z.object({
+  state: z.literal('pending').default('pending').meta({ description: 'Only `pending`' }),
+});
+
+export const pendingWriteRequestsSchema = z
+  .object({
+    writeRequests: z.array(
+      z.object({
+        writeRequestId: uuidV4,
+        shareId: uuidV4,
+        friendshipId: uuidV4,
+        senderIdentityId: uuidV4,
+        ...writeSubmission,
+        createdAt: timestamp,
+      }),
+    ),
+  })
+  .meta({
+    examples: [
+      {
+        writeRequests: [
+          {
+            writeRequestId: EXAMPLE_WRITE_REQUEST_ID,
+            requestId: EXAMPLE_WRITE_ID,
+            shareId: EXAMPLE_SHARE_ID,
+            friendshipId: EXAMPLE_FRIENDSHIP_ID,
+            senderIdentityId: EXAMPLE_IDENTITY_ID,
+            keyRevision: 1,
+            payload: EXAMPLE_CIPHERTEXT,
+            signature: EXAMPLE_SIGNATURE,
+            createdAt: '2026-12-01T10:00:00.000Z',
+          },
+        ],
+      },
+    ],
+  });
