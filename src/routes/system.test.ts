@@ -76,3 +76,43 @@ describe('BASE_PATH', () => {
     expect(identity.body.identityId).toBeDefined();
   });
 });
+
+describe('GET /.well-known/assetlinks.json', () => {
+  // obviously fake fingerprints, only their shape matters
+  const first = Array<string>(32).fill('aa').join(':');
+  const second = Array<string>(32).fill('BB').join(':');
+
+  it('does not exist without ANDROID_APP_LINKS', async () => {
+    const { app } = createHarness();
+    await request(app).get('/.well-known/assetlinks.json').expect(404);
+  });
+
+  it('lists the configured apps with their fingerprints', async () => {
+    const { app } = createHarness({
+      ANDROID_APP_LINKS: `org.example.app:${first}, org.example.app:${second},org.example.app.debug:${second}`,
+    });
+    const res = await request(app)
+      .get('/.well-known/assetlinks.json')
+      .expect('Content-Type', /application\/json/)
+      .expect(200);
+    const target = (name: string, fingerprints: string[]): object => ({
+      relation: ['delegate_permission/common.handle_all_urls'],
+      target: {
+        namespace: 'android_app',
+        package_name: name,
+        sha256_cert_fingerprints: fingerprints,
+      },
+    });
+    expect(res.body).toEqual([
+      target('org.example.app', [first.toUpperCase(), second]),
+      target('org.example.app.debug', [second]),
+    ]);
+  });
+
+  it.each(['org.example.app', 'org.example.app:AA:BB', `noDots:${second}`])(
+    'refuses to start with %s',
+    (value) => {
+      expect(() => createHarness({ ANDROID_APP_LINKS: value })).toThrow('ANDROID_APP_LINKS');
+    },
+  );
+});
