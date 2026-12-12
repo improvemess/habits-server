@@ -98,7 +98,7 @@ The cleanup job decides by timestamps only, never by content.
 | --- | --- | --- |
 | Share ended (or habit deleted) | Content deleted at once; tombstone (id, end date) deleted after **30 days** | `TOMBSTONE_RETENTION_DAYS=30` |
 | No heartbeat from any owner device | Status `inactive` after **90 days**, share ended after **12 months** | `SHARE_INACTIVE_AFTER_DAYS=90`, `SHARE_DELETE_AFTER_DAYS=365` |
-| Reader token not used | Deleted after **6 months**; the use of the device identity behind a grant reader counts as use | `READER_RETENTION_DAYS=180` |
+| Reader token not used | Expires after **6 months** and answers `reader_expired` for another **30 days**, then unknown; the use of the device identity behind a grant reader counts as use | `READER_RETENTION_DAYS=180`, `TOMBSTONE_RETENTION_DAYS=30` |
 | Reader token revoked (access removed, friend removed, re-grant) | Answers `access_revoked` for **30 days**, then unknown | `TOMBSTONE_RETENTION_DAYS=30` |
 | Invite not redeemed | Invalid and deleted after **7 days** | `INVITE_TTL_DAYS=7` |
 | Device token not used | Deleted after **12 months**; the owner stays while any device is active | `DEVICE_RETENTION_DAYS=365` |

@@ -239,7 +239,7 @@ describe('readers of a grant and the use of their identity', () => {
     await login(h.app, sharer.friend.identity);
     h.advance(20 * DAY);
     // the invite reader was not used for 190 days, the grant reader's device was used 20 days ago
-    expect(cleanup(h).readersDeleted).toBe(1);
+    expect(cleanup(h).readersExpired).toBe(1);
     const readers = await request(h.app)
       .get(`/api/v1/shares/${sharer.shareId}/readers`)
       .set('Authorization', bearer(sharer.owner.deviceToken))
@@ -247,6 +247,6 @@ describe('readers of a grant and the use of their identity', () => {
     expect(readers.body.readers.map((r: { source: string }) => r.source)).toEqual(['grant']);
 
     h.advance(170 * DAY);
-    expect(cleanup(h).readersDeleted).toBe(1);
+    expect(cleanup(h).readersExpired).toBe(1);
   });
 });
