@@ -96,12 +96,16 @@ export const discoverySchema = z
     version: z.string().meta({ description: 'Server version' }),
     features: z.array(z.string()).optional().meta({
       description:
-        'Optional features this server supports. `friends-v1`: link-less sharing with identities, friends and sealed key grants (docs/link-less-sharing.md). `friends-sas-v1`: the server relays the values of the emoji verification of friends. Older servers and the legacy discovery path omit this field.',
+        'Optional features this server supports. `friends-v1`: link-less sharing with identities, friends and sealed key grants (docs/link-less-sharing.md). `friends-sas-v1`: the server relays the values of the emoji verification of friends. `writes-v1`: the owner can allow a friend to write to a share. Older servers and the legacy discovery path omit this field.',
     }),
   })
   .meta({
     examples: [
-      { apiVersions: ['v1'], version: '1.0.0', features: ['friends-v1', 'friends-sas-v1'] },
+      {
+        apiVersions: ['v1'],
+        version: '1.0.0',
+        features: ['friends-v1', 'friends-sas-v1', 'writes-v1'],
+      },
     ],
   });
 
@@ -155,6 +159,9 @@ const shareStatusSchema = z.enum(['active', 'inactive', 'ended']).meta({
   description:
     '`active`: the owner was seen recently. `inactive`: no owner device has sent a heartbeat for a while (default 90 days). `ended`: the owner ended the share; its content is gone.',
 });
+
+const sharePermissionSchema = z.enum(['read', 'write']);
+export type SharePermission = z.infer<typeof sharePermissionSchema>;
 
 export const metaSchema = z
   .object({
@@ -252,6 +259,10 @@ export const shareSchema = z
     keyRevision: z.number().int().min(1).meta({
       description:
         'Revision of the share key (1 until the owner rotates it). A reader whose own key revision is older gets `409 key_rotated` instead of data.',
+    }),
+    permissions: z.array(sharePermissionSchema).optional().meta({
+      description:
+        'Only in answers to a reader token: `write` if the owner allows this friend to submit write requests. A hint only; the reader token itself stays read-only.',
     }),
     createdAt: timestamp,
     updatedAt: timestamp,

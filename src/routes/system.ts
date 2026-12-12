@@ -8,8 +8,8 @@ import { assetLinksSchema, discoverySchema, healthSchema, versionSchema } from '
 
 const API_VERSIONS = ['v1'];
 
-/** Optional features apps can detect (spec: docs/link-less-sharing.md sections 9.1 and 9.7). */
-const FEATURES = ['friends-v1', 'friends-sas-v1'];
+/** Optional features apps can detect (spec: docs/link-less-sharing.md sections 9.1 and 9.7; `writes-v1`: issue #53). */
+const FEATURES = ['friends-v1', 'friends-sas-v1', 'writes-v1'];
 
 /** Discovery path the app checks before it uses a server. */
 const DISCOVERY_PATH = '/.well-known/improvemess-habits-server';

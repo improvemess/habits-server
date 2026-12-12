@@ -71,6 +71,7 @@ export function endFriendship(
   if (result.changes === 0) return false;
   // grants between the two persons must not be redeemable any more
   db.prepare('DELETE FROM grants WHERE friendship_id = ?').run(friendshipId);
+  db.prepare('DELETE FROM share_writers WHERE friendship_id = ?').run(friendshipId);
   // an ended friendship takes the readers of both directions with it at once (spec 7.2)
   revokeReaders(
     db,
