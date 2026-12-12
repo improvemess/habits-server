@@ -11,6 +11,7 @@ import {
   friendRequestCreatedSchema,
   friendRequestsQuerySchema,
   friendRequestsSchema,
+  revealSasSchema,
   friendshipSchema,
   friendshipsSchema,
   resolvedFriendCodeSchema,
@@ -42,7 +43,8 @@ export const openApiPaths = mergePaths(
       '(up to 168) says otherwise; at most `MAX_FRIEND_CODES_PER_IDENTITY` (5) codes may be open',
       'per identity (`429 rate_limited` beyond). The code carries no key material and is no',
       'secret that protects data. The app turns `url` into a friends link by appending',
-      '`#fp=<fingerprint>&v=1`.',
+      '`#fp=<fingerprint>&v=1`. For the emoji verification (spec section 3.8) it sends',
+      '`sasCommitment` and appends `&sas=1` only if the response echoes it.',
     ].join(' '),
     auth: 'session',
     body: createFriendCodeSchema,
@@ -77,8 +79,9 @@ export const openApiPaths = mergePaths(
     tag: TAG,
     summary: 'Resolve a friend code',
     description: [
-      'Returns the public keys, fingerprint and optional display name of the issuer, so the',
-      'requester can compare the fingerprint with the one in the friends link. Nothing changes.',
+      'Returns the public keys, fingerprint, optional display name of the issuer and the',
+      'commitment of the emoji verification (`sasCommitment`), so the requester can compare the',
+      'fingerprint with the one in the friends link. Nothing changes.',
       'There is no search: only the holder of a code can learn who it belongs to. Failed attempts',
       'count against `RATE_LIMIT_SECRETS`.',
     ].join(' '),
@@ -97,7 +100,8 @@ export const openApiPaths = mergePaths(
     summary: 'Send a friend request',
     description: [
       'Asks the issuer of the code for friendship and consumes the code. The request carries only',
-      'the keys of the calling identity and an optional display name. The issuer must confirm it',
+      'the keys of the calling identity, an optional display name and, for the emoji verification,',
+      '`sasNonce` (ignored if the code has no commitment). The issuer must confirm it',
       '(`accept`) within `FRIEND_REQUEST_TTL_DAYS` (7); nothing happens automatically. The issuer',
       'may have at most `MAX_PENDING_REQUESTS` (20) pending requests; further ones fail with',
       '`429 rate_limited`. Limited per IP by `RATE_LIMIT_FRIEND_REQUESTS`, failed attempts also',
@@ -124,12 +128,37 @@ export const openApiPaths = mergePaths(
       'Requests to the codes of the own person (`incoming`, the peer is the requester) and requests',
       'the own person sent (`outgoing`, the peer is the issuer). Decided and expired requests stay',
       'visible for `TOMBSTONE_RETENTION_DAYS` (30) so the app can show what happened. A pending',
-      'request past its expiry is shown as `expired`.',
+      'request past its expiry is shown as `expired`. `sas` carries the values of the emoji',
+      'verification; the requester finds the revealed one in pending and accepted requests.',
     ].join(' '),
     auth: 'session',
     query: friendRequestsQuerySchema,
     responses: { 200: { description: 'Requests', schema: friendRequestsSchema } },
     errors: { ...sessionErrors, 400: 'Invalid `direction`' },
+  }),
+  operation({
+    method: 'post',
+    path: '/api/v1/friend-requests/{requestId}/reveal',
+    tag: TAG,
+    summary: 'Reveal the issuer value of the emoji verification',
+    description: [
+      'The issuer reveals the value it committed to when creating the code, after it received the',
+      "requester's value (spec section 3.8). Only the identity that created the code can do this,",
+      'while the request is pending or accepted. The value can be set once: repeating it is `204`,',
+      'another one fails. The server does not check it against the commitment and takes no part in',
+      'the verification; both clients do that themselves.',
+    ].join(' '),
+    auth: 'session',
+    pathParams: requestIdParam,
+    body: revealSasSchema,
+    responses: { 204: { description: 'Value stored' } },
+    errors: {
+      ...sessionErrors,
+      400: 'Invalid request body',
+      404: 'Unknown request or not addressed to the own person (`friend_request_not_found`)',
+      409: '`sas_unavailable` (no commitment or requester value, or another device of the issuer), `sas_already_revealed` or `friend_request_not_pending` (declined or cancelled)',
+      410: 'Request expired (`friend_request_expired`)',
+    },
   }),
   operation({
     method: 'post',
@@ -249,12 +278,18 @@ export function createFriendsRouter(
 
   router.post('/friend-codes', session, (req: Request, res: Response) => {
     const body = parse(createFriendCodeSchema, req.body ?? {});
-    const created = friends.createCode(getIdentityAuth(res), body.displayName, body.ttlHours);
+    const created = friends.createCode(
+      getIdentityAuth(res),
+      body.displayName,
+      body.ttlHours,
+      body.sasCommitment,
+    );
     res.status(201).json({
       codeId: created.codeId,
       code: created.code,
       url: `${serverUrl(req)}/friend/${created.code}`,
       fingerprint: created.fingerprint,
+      sasCommitment: created.sasCommitment,
       expiresAt: iso(created.expiresAt),
     });
   });
@@ -276,7 +311,7 @@ export function createFriendsRouter(
 
   router.get('/friend-codes/:code', secretLimit, (req: Request, res: Response) => {
     const resolved = friends.resolveCode(param(req, 'code'));
-    res.json({ issuer: resolved.issuer, expiresAt: iso(resolved.expiresAt) });
+    res.json({ ...resolved, expiresAt: iso(resolved.expiresAt) });
   });
 
   router.post(
@@ -290,11 +325,13 @@ export function createFriendsRouter(
         getIdentityAuth(res),
         param(req, 'code'),
         body.displayName,
+        body.sasNonce,
       );
       res.status(201).json({
         requestId: created.requestId,
         state: 'pending',
         issuer: created.issuer,
+        sas: created.sas,
         expiresAt: iso(created.expiresAt),
       });
     },
@@ -309,6 +346,12 @@ export function createFriendsRouter(
         expiresAt: iso(request.expiresAt),
       })),
     });
+  });
+
+  router.post('/friend-requests/:requestId/reveal', session, (req: Request, res: Response) => {
+    const body = parse(revealSasSchema, req.body ?? {});
+    friends.revealSas(getIdentityAuth(res), param(req, 'requestId'), body.sasNonce);
+    res.status(204).end();
   });
 
   router.post('/friend-requests/:requestId/accept', session, (req: Request, res: Response) => {

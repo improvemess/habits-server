@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { migrateLegacyDatabaseFile, openDatabase, schemaVersion, transaction } from './database.js';
 import { migrations } from './migrations.js';
@@ -45,6 +46,31 @@ describe('openDatabase', () => {
         )
         .run(),
     ).toThrow(/FOREIGN KEY/);
+  });
+});
+
+describe('emoji verification migration', () => {
+  it('upgrades a database with existing friend codes and requests', () => {
+    const db = openDatabase(':memory:');
+    const upgraded = new DatabaseSync(':memory:');
+    const before = migrations.length - 1;
+    for (const migration of migrations.slice(0, before)) upgraded.exec(migration);
+    upgraded.exec(`
+      INSERT INTO identities (id, person_id, x25519_pub, ed25519_pub, fingerprint, created_at, last_used_at)
+        VALUES ('i', 'i', 'x', 'e', 'f', 1, 1);
+      INSERT INTO friend_codes (id, code_hash, identity_id, created_at, expires_at)
+        VALUES ('c', 'h', 'i', 1, 2);
+    `);
+    for (const migration of migrations.slice(before)) upgraded.exec(migration);
+    expect(upgraded.prepare('SELECT id, sas_commitment FROM friend_codes').get()).toEqual({
+      id: 'c',
+      sas_commitment: null,
+    });
+    const columns = (database: DatabaseSync): unknown =>
+      database.prepare('SELECT name FROM pragma_table_info(?)').all('friend_requests');
+    expect(columns(upgraded)).toEqual(columns(db));
+    upgraded.close();
+    db.close();
   });
 });
 
