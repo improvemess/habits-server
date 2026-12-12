@@ -1,12 +1,7 @@
 import request from 'supertest';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  bearer,
-  createHarness,
-  createInvite,
-  createOwner,
-  createShare,
-} from '../__tests__/harness.js';
+import { createHarness } from '../__tests__/harness.js';
+import { newKeys, registrationBody } from '../__tests__/identity.js';
 
 afterEach(() => {
   delete process.env['APP_VERSION'];
@@ -68,43 +63,16 @@ describe('BASE_PATH', () => {
     await request(app).post('/api/v1/owners').send({}).expect(404);
   });
 
-  it('builds invite links that include the base path', async () => {
-    const { app } = createHarness({ BASE_PATH: '/habits' });
-    const prefixed = request.agent(app);
-    // the harness helpers use unprefixed URLs, so register through the prefix by hand
-    const ownerId = '5b0c3c1e-8a5f-4d7e-9a3b-2f1c6d7e8f90';
-    const ownerSecret = 'ab'.repeat(32);
-    await prefixed.post('/habits/api/v1/owners').send({ ownerId, ownerSecret }).expect(201);
-    const device = await prefixed
-      .post(`/habits/api/v1/owners/${ownerId}/devices`)
-      .send({ ownerSecret, deviceId: 'c2a7e5d4-1b3f-4e6a-8d9c-0f1e2d3c4b5a' })
-      .expect(201);
-    const auth = bearer(device.body.deviceToken as string);
-    const share = await prefixed
-      .post('/habits/api/v1/shares')
-      .set('Authorization', auth)
-      .send({ meta: 'v1.YQ' })
-      .expect(201);
-    const invite = await prefixed
-      .post(`/habits/api/v1/shares/${share.body.shareId as string}/invites`)
-      .set('Authorization', auth)
-      .set('Host', 'example.com')
-      .expect(201);
-    expect(invite.body.url).toBe(`http://example.com/habits/invite/${invite.body.code as string}`);
-    await prefixed.get(`/habits/invite/${invite.body.code as string}`).expect(200);
-  });
-
   it('honours X-Forwarded-Proto behind a trusted proxy', async () => {
     const { app } = createHarness({ TRUST_PROXY: '1' });
-    const owner = await createOwner(app);
-    const shareId = await createShare(app, owner);
-    const res = await request(app)
-      .post(`/api/v1/shares/${shareId}/invites`)
-      .set('Authorization', bearer(owner.deviceToken))
+    const server = 'https://habits.improvemess.com';
+    const keys = newKeys();
+    const identity = await request(app)
+      .post('/api/v1/identities')
       .set('Host', 'habits.improvemess.com')
       .set('X-Forwarded-Proto', 'https')
+      .send(registrationBody(keys, { server }))
       .expect(201);
-    expect(res.body.url).toMatch(/^https:\/\/habits\.improvemess\.com\/invite\//);
-    await createInvite(app, owner, shareId);
+    expect(identity.body.identityId).toBeDefined();
   });
 });

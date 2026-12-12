@@ -96,7 +96,7 @@ export const openApiPaths = mergePaths(
     tag: TAG,
     summary: 'Redeem a grant',
     description: [
-      'Single use, like an invite: deletes the grant ciphertext and returns a read-only reader',
+      'Single use: deletes the grant ciphertext and returns a read-only reader',
       'token for the share, bound to the key revision of the grant. The token is shown only once;',
       'a lost token is recovered by a new grant. A reader token this device already had for the',
       'share is replaced. If the share has meanwhile moved to a newer key revision the stale grant',

@@ -5,7 +5,6 @@ import { mergePaths, operation } from '../openapi/operation.js';
 import {
   ENTRIES_PER_BATCH,
   createdShareSchema,
-  inviteSchema,
   keyRotatedSchema,
   keyRotationSchema,
   metaSchema,
@@ -38,7 +37,7 @@ const shareOperations = mergePaths(
     summary: 'Create a share',
     description: [
       'Shares one habit. `meta` holds its encrypted master data; the share key stays in the',
-      'app and only travels in the fragment of invite links.',
+      'app and reaches friends only sealed to their devices.',
     ].join(' '),
     auth: 'device',
     body: metaSchema,
@@ -79,7 +78,7 @@ const shareOperations = mergePaths(
     summary: 'End a share',
     description: [
       'Ends the share, e.g. because the owner stopped sharing or deleted the habit. Meta,',
-      'entries and open invites are deleted at once; a tombstone (id, end date) stays for 30',
+      'entries and pending grants are deleted at once; a tombstone (id, end date) stays for 30',
       'days so friends see that the share ended.',
     ].join(' '),
     auth: 'device',
@@ -124,33 +123,11 @@ const shareOperations = mergePaths(
     errors: writeErrors,
   }),
   operation({
-    method: 'post',
-    path: '/api/v1/shares/{shareId}/invites',
-    tag: TAG,
-    summary: 'Create an invite',
-    description: [
-      'Creates an invite that can be redeemed **once** and expires after 7 days. The app turns',
-      'the returned `url` into the invite link by appending the share key as fragment:',
-      '`https://<server-base>/invite/<code>#k=<share-key>&v=1`. The fragment is never sent to',
-      'the server. The server base may include a path, so the app derives it by cutting off',
-      '`/invite/<code>`.',
-    ].join(' '),
-    auth: 'device',
-    pathParams: shareIdParam,
-    responses: { 201: { description: 'Invite created', schema: inviteSchema } },
-    errors: {
-      401: writeErrors[401],
-      403: writeErrors[403],
-      404: writeErrors[404],
-      410: writeErrors[410],
-    },
-  }),
-  operation({
     method: 'get',
     path: '/api/v1/shares/{shareId}/readers',
     tag: TAG,
     summary: 'List readers',
-    description: 'Friends who redeemed an invite for this share, with their display names.',
+    description: 'Friends who can read this share, with their display names.',
     auth: 'device',
     pathParams: shareIdParam,
     responses: { 200: { description: 'Readers', schema: readersSchema } },
@@ -169,7 +146,7 @@ const shareOperations = mergePaths(
     description: [
       'Removes a friend from the share. The reader token stops working at once and answers',
       '`401 access_revoked` until the tombstone is cleaned up (30 days), afterwards it is simply',
-      'unknown. Applies to readers of invites and of grants.',
+      'unknown. Also applies to readers that came from invite links of earlier versions.',
     ].join(' '),
     auth: 'device',
     pathParams: { ...shareIdParam, readerId: 'Reader to remove' },
@@ -219,7 +196,7 @@ const keyOperations = mergePaths(
     description: [
       'Starts key revision `keyRevision` (current plus one): replaces `meta`, **deletes all',
       'entries** and increments the sync revision. From then on every reader token of an older',
-      'revision (invite readers included) gets `409 key_rotated` instead of data. Pending grants',
+      'revision (readers from earlier invite links included) gets `409 key_rotated` instead of data. Pending grants',
       'of older revisions stay until a newer grant replaces them or a redeem attempt answers',
       '`key_rotated`. The app then uploads the entries again with the new key',
       '(`PUT /shares/{shareId}/entries`) and posts grants of the new revision to the remaining',
@@ -256,14 +233,7 @@ function shareJson(share: ShareView): Record<string, unknown> {
   };
 }
 
-/** Builds the public URL of the invite landing page, without the key fragment. */
-export type InviteUrl = (req: Request, code: string) => string;
-
-export function createSharesRouter(
-  auth: TokenAuthenticator,
-  shares: ShareService,
-  inviteUrl: InviteUrl,
-): Router {
+export function createSharesRouter(auth: TokenAuthenticator, shares: ShareService): Router {
   const router = Router();
   const deviceAuth = authenticate(auth, 'device');
   const anyAuth = authenticate(auth, 'device', 'reader');
@@ -294,15 +264,6 @@ export function createSharesRouter(
   router.put('/shares/:shareId/entries', deviceAuth, (req: Request, res: Response) => {
     const body = parse(putEntriesSchema, req.body);
     res.json(shares.putEntries(getDeviceAuth(res), shareId(req), body.entries));
-  });
-
-  router.post('/shares/:shareId/invites', deviceAuth, (req: Request, res: Response) => {
-    const invite = shares.createInvite(getDeviceAuth(res), shareId(req));
-    res.status(201).json({
-      code: invite.code,
-      url: inviteUrl(req, invite.code),
-      expiresAt: iso(invite.expiresAt),
-    });
   });
 
   router.delete(

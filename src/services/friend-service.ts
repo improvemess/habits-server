@@ -3,7 +3,7 @@ import { type Clock } from '../clock.js';
 import { type FriendsConfig, type Retention } from '../config.js';
 import { type Database, transaction } from '../db/database.js';
 import { HttpError, conflict, gone, notFound } from '../errors.js';
-import { hashSecret, newInviteCode } from '../secrets.js';
+import { hashSecret, newFriendCode } from '../secrets.js';
 import { type IdentityAuth } from './auth.js';
 import { endFriendship } from './friend-lifecycle.js';
 import { type IdentityRow, type IdentityService } from './identity-service.js';
@@ -144,7 +144,7 @@ export class FriendService {
         )
         .get(auth.identityId, now) as { n: number };
       if (open.n >= this.config.maxFriendCodesPerIdentity) throw rateLimited();
-      const code = newInviteCode();
+      const code = newFriendCode();
       const codeId = randomUUID();
       const ttl = ttlHours === undefined ? this.retention.friendCodeTtl : ttlHours * 3_600_000;
       const expiresAt = now + ttl;

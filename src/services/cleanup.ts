@@ -18,7 +18,6 @@ export interface CleanupResult {
   sharesEnded: number;
   readersExpired: number;
   readersDeleted: number;
-  invitesDeleted: number;
   devicesDeleted: number;
   challengesDeleted: number;
   sessionsDeleted: number;
@@ -39,7 +38,6 @@ export interface CleanupResult {
  *   (status `inactive` already after `shareInactiveAfter`, computed on read)
  * - reader tokens not used for `reader`: become tombstones that answer `reader_expired`; those
  *   and revoked readers (`access_revoked`) are deleted after `tombstone`
- * - invites past their expiry: deleted
  * - device tokens not used for `device`: deleted
  * - owners with neither devices nor shares: deleted
  * - login challenges past their expiry: deleted; identity sessions a day after their expiry
@@ -81,7 +79,6 @@ export function runCleanup(
     const readers = db
       .prepare('DELETE FROM readers WHERE revoked_at <= ?')
       .run(now - retention.tombstone);
-    const invites = db.prepare('DELETE FROM invites WHERE expires_at <= ?').run(now);
     const devices = db
       .prepare('DELETE FROM devices WHERE last_seen_at <= ?')
       .run(now - retention.device);
@@ -138,7 +135,6 @@ export function runCleanup(
       sharesEnded: stale.length,
       readersExpired: expiredReaders,
       readersDeleted: Number(readers.changes),
-      invitesDeleted: Number(invites.changes),
       devicesDeleted: Number(devices.changes),
       challengesDeleted: Number(challenges.changes),
       sessionsDeleted: Number(sessions.changes),

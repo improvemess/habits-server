@@ -17,17 +17,18 @@ this design puts the inbox on habits-server instead, which works for every kind 
 
 ## 1. Goals and non-negotiables
 
-Today a share key travels only in the fragment of an **invite link**, one link per habit. This
-document adds a second way: the sharer picks a **friend** and the app uploads the share key
-**sealed to the friend's public key** (a *grant*). The friend's device fetches it from its inbox.
+The sharer picks a **friend** and the app uploads the share key **sealed to the friend's public
+key** (a *grant*). The friend's device fetches it from its inbox. This is the **only** way to share:
+the earlier invite links, which carried the share key in the fragment of one link per habit, have
+been removed (section 14).
 
 - **End-to-end encryption stays intact.** habits-server never sees a share key, a private key or any
   plaintext. A grant is ciphertext that only the recipient device can open.
 - **habits-server stays blind.** Everything it stores is public keys, ciphertext, opaque ids and
   timestamps. Section 12 lists exactly which metadata it learns.
-- **The invite link stays fully supported.** Nothing in the invite flow changes (section 14).
+- **No second path.** There is no invite or other bearer link that gives access to a share.
 - **Read-only.** A grant gives read access only. A friend gets one reader token per share and
-  device, exactly like an invite redemption does today.
+  device.
 
 ### Terms
 
@@ -310,7 +311,7 @@ re-verifying.
 
 A signed-in identity creates a friend code (`POST /api/v1/friend-codes`):
 
-- 128-bit random, base64url (22 characters), stored as SHA-256 hash only, like invite codes.
+- 128-bit random, base64url (22 characters), stored as SHA-256 hash only.
 - **Single use** (consumed when a request is created, whatever the outcome) and **expiring**:
   `FRIEND_CODE_TTL_HOURS`, default **24 h**; the issuer may ask for a shorter or longer ttl up to 168 h.
 - At most `MAX_FRIEND_CODES_PER_IDENTITY` (5) unexpired unused codes per identity.
@@ -367,7 +368,7 @@ friend code starts a new friendship.
 - At most `MAX_PENDING_REQUESTS` (20) pending incoming requests per person; further requests fail with
   `rate_limited`. Declined or expired requests free the slot.
 - At most `MAX_FRIENDS_PER_PERSON` (200) friendships (`friend_limit_reached`).
-- IP rate limits (express-rate-limit, as for invites): the failed attempts of resolve, request,
+- IP rate limits (express-rate-limit, as for the owner secret): the failed attempts of resolve, request,
   session and redeem endpoints count against `RATE_LIMIT_SECRETS`; registration and request creation
   use the new `RATE_LIMIT_IDENTITIES` and `RATE_LIMIT_FRIEND_REQUESTS` (default 10 per 15 minutes
   and IP each).
@@ -440,7 +441,7 @@ oldest first. The recipient app, per item:
 
 ### 6.3 Redeem
 
-`POST /api/v1/inbox/{grantId}/redeem` (session) is **single use**, like an invite redemption:
+`POST /api/v1/inbox/{grantId}/redeem` (session) is **single use**:
 
 - It deletes the grant ciphertext, creates a reader for `(share, recipient device)` bound to the
   grant's `keyRevision`, and returns the `readerToken` once (`rt_...`, stored as hash).
@@ -468,7 +469,7 @@ response gains `keyRevision`. After a new key revision a reader **must reset its
   `TOMBSTONE_RETENTION_DAYS`, the data is gone at once);
 - a reader request with such a token answers **401 `access_revoked`**; once the tombstone is cleaned
   up the token is simply unknown (`401` without code). The same happens for
-  `DELETE /shares/{id}/readers/{readerId}` of an invite reader (an additive change of that endpoint).
+  `DELETE /shares/{id}/readers/{readerId}` of a reader from an earlier invite link (an additive change of that endpoint).
 
 This stops **new data**. It cannot take back what the friend already decrypted, and the friend keeps
 the old share key. Say so in the app UI.
@@ -488,7 +489,7 @@ Exclusion needs a new key, because a friend holds the old one:
 2. `POST /api/v1/shares/{shareId}/key-rotation` with `{ keyRevision: r+1, meta }` (device token). The
    server requires `keyRevision == current + 1` (`key_revision_conflict` otherwise), sets it, **replaces
    `meta`, deletes all entries** and increments the sync `revision`. From then on every reader whose
-   `keyRevision` is older (invite readers included) is *stale*: it gets `key_rotated` instead of any
+   `keyRevision` is older (readers from earlier invite links included) is *stale*: it gets `key_rotated` instead of any
    ciphertext. Pending grants of older revisions stay until a newer grant for the same device
    replaces them, or until a redeem attempt answers `key_rotated` and deletes them.
 3. The app uploads all entries re-encrypted with the new key (`PUT .../entries`).
@@ -505,8 +506,8 @@ What readers see:
   redeems (new reader token), replaces key, token and revision, and re-syncs from `since=0`.
 - A reader that never sees the grant (the friend stays online-less, the MCP server between requests)
   stays `key_rotated` until it fetches its inbox.
-- Invite readers cannot be re-granted by themselves: they have no identity. After a rotation the
-  sharer issues a new invite that carries the new key to keep them.
+- Readers from earlier invite links cannot be re-granted: they have no identity. After a rotation
+  they stay `key_rotated` until they connect as friends and get a grant.
 
 ## 8. Friends link
 
@@ -518,7 +519,7 @@ the library helper `parseFriendLink` (lib-habits-share#24) and the landing page 
 
 | Form | Shape | Hosted by |
 | --- | --- | --- |
-| A, server-hosted (canonical for people using habits-server) | `https://<server><base-path>/friend/<code>#fp=<fingerprint>&v=1` | habits-server itself; the server is the origin plus base path, like `/invite/<code>` |
+| A, server-hosted (canonical for people using habits-server) | `https://<server><base-path>/friend/<code>#fp=<fingerprint>&v=1` | habits-server itself; the server is the origin plus base path |
 | B, third-party-hosted | `https://<host>/friend#s=<server base URL>&c=<code>&fp=<fingerprint>&v=1` | any web origin that serves a static `/friend` page, for example the MCP server, which issues links of its own origin for an identity registered on a different habits-server |
 | C, custom scheme | `improvemess-habits://friend?s=<server base URL>&c=<code>&fp=<fingerprint>&v=1` | the app; no web host involved |
 
@@ -544,25 +545,24 @@ Rules for all forms:
   code.
 - **Form B resolution:** the host serving the page is irrelevant for trust; `s` names the habits-server.
   The page cannot check the state of the code (cross-origin) and just offers the app link. Hosts
-  must serve it with the same hardening as the invite page (no external resources, strict CSP,
+  must serve it with the same hardening as the landing page of section 8.2 (no external resources, strict CSP,
   `Referrer-Policy: no-referrer`).
 - **Versioning:** `v` is mandatory. A parser that sees an unknown `v` fails with a typed error; it
   does not guess. New versions must keep `s`, `c`, `fp` meaningful or use new parameter names.
 - **Single use and expiry:** the code is single use and expires (default 24 h) as in section 5.1;
   the link is therefore harmless once used or expired. It can be pasted into a chat or shown as a QR code.
-- The scheme is **new**: `improvemess-habits://` only. There is no legacy-named alias, unlike the
-  invite link.
+- The scheme is **new**: `improvemess-habits://` only. There is no legacy-named alias.
 - The user **confirms each request** in the app (issuer side, section 5.2); the link never creates
   a friendship by itself.
 
 ### 8.2 Landing page `/friend/<code>`
 
-`GET /friend/{code}` on habits-server (form A), alongside `/invite/{code}`:
+`GET /friend/{code}` on habits-server (form A):
 
-- HTML, no share or person content, no issuer name. Same headers as the invite page (CSP with nonce,
+- HTML, no share or person content, no issuer name. Hardened headers (CSP with nonce,
   `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `robots: noindex`, `de`/`en`).
 - States by status: valid 200, used 410 (`friend_code_used`), expired 410 (`friend_code_expired`),
-  unknown 404 (`friend_code_not_found`); the state is derived from the code hash like `inviteState`.
+  unknown 404 (`friend_code_not_found`); the state is derived from the code hash.
 - For a valid code, JavaScript reads `fp` and `v` from the fragment, derives the server base URL from
   `location` and shows "Open in Improvemess Habits", which links to form C
   (`improvemess-habits://friend?s=<base>&c=<code>&fp=<fp>&v=<v>`), plus the app download link. A
@@ -574,7 +574,7 @@ Rules for all forms:
 
 ### 8.3 Issuing a link
 
-`POST /api/v1/friend-codes` returns `code`, the form A `url` (without fragment, like `inviteSchema.url`;
+`POST /api/v1/friend-codes` returns `code`, the form A `url` (without fragment;
 the client appends `#fp=...&v=1`), `fingerprint` and `expiresAt`. A client that hosts its own page (MCP)
 builds form B from the same `code`, `fingerprint` and the habits-server URL.
 
@@ -603,8 +603,8 @@ while implementing the landing page:
 | Code shape | `[A-Za-z0-9_-]{16,64}` (issued codes have 22 characters). A path segment of another shape is `unknown` (404) without a database lookup |
 | Page script | Reads `fp` and `v` from the fragment. A `fp` that is not exactly 60 digits is dropped (the app then asks for a manual comparison), a `v` that is not 1 to 3 digits becomes `1`; a well-formed unknown `v` is passed on unchanged, because only the app may reject a version. Form C is built with `URLSearchParams` in the order `s`, `c`, `fp`, `v` |
 | What the page shows | Only the state of the code and the generic request text. No issuer name, no fingerprint, no server-side data of a person; a missing `fp` shows a hint that the fingerprint has to be compared in person |
-| Hardening | Shared with the invite page (`src/routes/landing-page.ts`): CSP with a nonce, no external resources, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `noindex`, `de`/`en` by `Accept-Language` |
-| Rate limit | The page counts failed attempts (unknown, used, expired) against `RATE_LIMIT_SECRETS`, like `GET /friend-codes/{code}`; a valid view never counts. The invite page is unchanged and has no limit |
+| Hardening | `src/routes/landing-page.ts`: CSP with a nonce, no external resources, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `noindex`, `de`/`en` by `Accept-Language` |
+| Rate limit | The page counts failed attempts (unknown, used, expired) against `RATE_LIMIT_SECRETS`, like `GET /friend-codes/{code}`; a valid view never counts. |
 | `/friend` | Without a code (also `/friend/`) it is the generic `404` JSON of the server; hosts of form B serve their own page |
 | Logs | `redactCodes` already replaces the code in the access log for `/friend/<code>` |
 | Single use and expiry | Enforced by the friend code itself (sections 5.1 and 16), not by the page: the code is consumed when a request is created, expires after `FRIEND_CODE_TTL_HOURS`, and the issuer confirms every request. Viewing the page changes nothing, so a link preview by a messenger cannot use the code up |
@@ -832,8 +832,8 @@ At most 10 grants per request. `201`: `{ "grants": [{ "grantId", "identityId", "
 }
 ```
 
-`POST /api/v1/inbox/{grantId}/redeem` (optional body `{ "displayName": "Bob" }` like the invite
-redeem) returns `201`, the existing `redeemed` shape plus `keyRevision`:
+`POST /api/v1/inbox/{grantId}/redeem` (optional body `{ "displayName": "Bob" }`)
+returns `201`:
 `{ "shareId", "readerId", "readerToken": "rt_...", "keyRevision": 2, "status": "active" }`.
 
 `GET /api/v1/shares/{shareId}/grants` returns
@@ -862,14 +862,11 @@ period ends.
 ## 10. Error codes
 
 All failures use `{ "error": "<human readable>", "code": "<machine readable>" }`, the mechanism
-already used for invites. A code has exactly one HTTP status. Plain `400` for schema validation keeps
+used across the API. A code has exactly one HTTP status. Plain `400` for schema validation keeps
 its current shape without code. Codes are **stable API**; messages are not.
 
 | Status | `code` | Meaning and what the client does |
 | --- | --- | --- |
-| 404 | `invite_not_found` | existing |
-| 410 | `invite_already_redeemed` | existing |
-| 410 | `invite_expired` | existing |
 | 410 | `share_ended` | existing: the owner ended the share (also on grant redeem and grant upload) |
 | 400 | `invalid_public_key` | A key is not 32 bytes of base64url or is a low-order point |
 | 400 | `endorsement_invalid` | The device endorsement does not verify or the endorser belongs to another person |
@@ -915,7 +912,7 @@ For rate limited and not-found cases the server must not reveal more than the ta
 `grant_not_found` for a grant of another identity.
 
 lib-habits-share maps these onto typed errors (`GrantRedeemError`, `ShareSyncError` subclasses with a
-`reason`, lib-habits-share#22 and #23) the way `InviteRedeemError` maps the invite codes today.
+`reason`, lib-habits-share#22 and #23).
 
 ## 11. Retention and configuration
 
@@ -967,9 +964,8 @@ transit) the friends feature gives the **server operator**:
 - how often someone resolves codes or sends requests (rate limit data).
 
 It does **not** learn: share keys, private keys, habit names or contents, entry values, notes, or which
-real-world person a key belongs to beyond what display names say. Invite links reveal less (no
-friend graph, no recipient identity); the app tells users that friends mode shows the server who is
-friends with whom, and keeps invites for people who do not want that. Operators must not log request
+real-world person a key belongs to beyond what display names say. The app tells users that
+sharing shows the server who is friends with whom; there is no way to share without that. Operators must not log request
 bodies, and the privacy statement of a hosted instance must name this metadata.
 
 ### 12.2 Attacker table
@@ -1040,15 +1036,21 @@ friend whose identity key lives in its vault.
 - **Rotation and revocation.** `access_revoked` becomes status `revoked` and `key_rotated` becomes
   `stale-key` in the MCP tools. A fresh grant for a known share (higher `keyRevision`) *updates* key
   and token in the vault instead of being rejected as a duplicate.
-- **Invite links** stay a fallback and `add_share` can drop them later (mcp-as-friend.md).
+- **Invite links** no longer exist, so the MCP server gets shares only through grants; its
+  `add_share` tool for invite links cannot work any more (mcp-as-friend.md).
 
 ## 14. Backward compatibility
 
-- **Invite links and the invite endpoints are unchanged**: `POST /shares/{id}/invites`,
-  `POST /invites/{code}/redeem`, `/invite/{code}`, their codes and the `#k=` fragment. A server that
-  supports friends supports invites exactly as before; invite readers keep working until a key
-  rotation (section 7.3), which is the only intended behaviour change for them.
-- Old apps ignore everything new. They keep calling the existing endpoints; responses only gain
+- **Invite links are removed** (breaking change): `POST /shares/{id}/invites`,
+  `POST /invites/{code}/redeem`, `GET /invite/{code}`, their error codes (`invite_not_found`,
+  `invite_already_redeemed`, `invite_expired`) and `INVITE_TTL_DAYS` no longer exist; the endpoints
+  answer `404`. Open invites cannot be redeemed any more.
+- **Reader tokens from invites keep working.** Their rows stay, they read as before, the owner lists
+  them (`source: invite`) and can remove them, and the retention rules apply to them. They end being
+  useful at a key rotation (section 7.3).
+- No data is dropped: the `invites` table stays, unused; its rows go with their share's tombstone.
+- Old apps keep calling the other existing endpoints, but can neither invite nor accept invites.
+  Responses only gain
   fields (`keyRevision`, extra reader fields, `features`), and reader requests of revoked tokens answer
   `401` with an extra `code`.
 - A client checks `features` in the discovery answer before offering friends; an old server simply
@@ -1056,8 +1058,8 @@ friend whose identity key lives in its vault.
 - Migrations are additive; existing shares get `key_revision = 1` and existing readers
   `key_revision = 1`, no identity.
 - The naming rule (no legacy names outside the app) holds: only the new `improvemess-habits://`
-  scheme and the `improvemess-habits-share:v1` context prefix are used; the legacy invite scheme and
-  the legacy AAD prefix are not extended.
+  scheme and the `improvemess-habits-share:v1` context prefix are used; the legacy AAD prefix is not
+  extended.
 - `meta` and entries keep their `v1.` format; only grants use `g1.`. A future grant format uses
   `g2.`; parsers reject unknown prefixes.
 
@@ -1080,11 +1082,11 @@ Where this document goes beyond or differs from the proposal, and why:
 | Fingerprint | SHA-256 twice with a counter, 60 bytes | One SHA-256 has too few bytes for 12 groups of 5 digits at full resolution |
 | Friendships between persons | Root identity plus endorsed devices, verified on the client | "One grant per recipient device" needs the sharer to learn the friend's devices without trusting the server |
 | Session tokens | One challenge signature returns a 15 minute bearer token | One signature per request is more code for every client and no extra security under TLS; the challenge is single use, bound to the URL |
-| Link form | Two https forms plus a scheme | `/friend/<code>` matches `/invite/<code>` and lets the server render the state; form B is needed for hosts that are not the habits-server (the MCP server). The `s` in the proposed single form is kept for form B and C |
+| Link form | Two https forms plus a scheme | `/friend/<code>` lets the server render the state; form B is needed for hosts that are not the habits-server (the MCP server). The `s` in the proposed single form is kept for form B and C |
 | Reader tombstones | Revoked and expired readers keep a hash row for 30 days | Needed to answer `access_revoked` and `reader_expired` instead of an anonymous 401 |
 | `PUBLIC_URL` | Required when friends are enabled | Every signed message contains the server URL, which the server must know |
 | Registered key pair per server | Optional reuse, MCP uses distinct pairs | Unlinkability across servers for those who want it; no protocol cost |
-| Invite readers on rotation | Become `key_rotated` and need a new invite | They have no identity to grant to; rotation must cut them off |
+| Readers from earlier invite links on rotation | Become `key_rotated` until they connect as friends | They have no identity to grant to; rotation must cut them off |
 
 No point of the proposal was found technically unsound.
 
@@ -1104,7 +1106,7 @@ here. This section is part of the specification.
 
 | Topic | Decision |
 | --- | --- |
-| `PUBLIC_URL` | Not enforced at startup (invite-only servers and every existing deployment have none). When it is empty, `{serverBaseUrl}` is derived from the request (`protocol://host` plus `BASE_PATH`, normalized as in 3.1), which is only correct behind a proxy that passes the right host and `TRUST_PROXY`. The server logs a warning at startup when `PUBLIC_URL` is empty. Operators of public servers **must** set it |
+| `PUBLIC_URL` | Not enforced at startup (deployments that existed before have none). When it is empty, `{serverBaseUrl}` is derived from the request (`protocol://host` plus `BASE_PATH`, normalized as in 3.1), which is only correct behind a proxy that passes the right host and `TRUST_PROXY`. The server logs a warning at startup when `PUBLIC_URL` is empty. Operators of public servers **must** set it |
 | Legacy discovery alias | `GET /.well-known/uhabits-server` answers exactly as before and has no `features`; only the new path gains `features: ["friends-v1"]` ("the legacy alias is untouched", 9.1) |
 | Endorsement failures | Every endorsement failure (unknown or removed endorser, endorser of another person, wrong signature) answers `400 endorsement_invalid`, never `signature_invalid`, so a client can tell a bad endorsement from a bad registration proof. The unknown endorser is not told apart from a wrong signature, so an anonymous caller cannot probe identity ids |
 | Check order of `POST /identities` | key shape and low-order check (`invalid_public_key`), registration proof (`signature_invalid`), `identity_exists`, then the endorsement and device limit, then the device token (`401` without code when unknown) |
@@ -1130,7 +1132,7 @@ here. This section is part of the specification.
 | Grants of an ended friendship or share, of an expired device | Deleted at once, so they answer `404 grant_not_found` |
 | Reader created by a grant | `displayName` of the redeem body, else the label the recipient person chose in the friendship; a reader this device already had for the share is deleted (its token becomes unknown, #29 turns this into `access_revoked`) |
 | Share `key_revision` | Column on `shares` (default 1); `GET /shares/{id}` returns it as `keyRevision`. Rotation itself is #29 |
-| Revoked readers | A revoked reader (owner removal, `DELETE /shares/{id}/friends/{friendshipId}`, friend removal, re-grant) keeps only its token hash, key revision and `revoked_at`/`revoked_reason` (`access_removed`, `friendship_removed`, `regranted`); display name is cleared, it is not listed any more. Its token answers `401 access_revoked` for `TOMBSTONE_RETENTION_DAYS`, then it is unknown. The "reader not used" rule applies only to readers that are not revoked, so a tombstone cannot vanish early. This also holds for the removal of an invite reader (`DELETE /shares/{id}/readers/{readerId}`) |
+| Revoked readers | A revoked reader (owner removal, `DELETE /shares/{id}/friends/{friendshipId}`, friend removal, re-grant) keeps only its token hash, key revision and `revoked_at`/`revoked_reason` (`access_removed`, `friendship_removed`, `regranted`); display name is cleared, it is not listed any more. Its token answers `401 access_revoked` for `TOMBSTONE_RETENTION_DAYS`, then it is unknown. The "reader not used" rule applies only to readers that are not revoked, so a tombstone cannot vanish early. This also holds for the removal of a reader from an earlier invite link (`DELETE /shares/{id}/readers/{readerId}`) |
 | Revoking one friend | `DELETE /shares/{id}/friends/{friendshipId}` needs the device token of the share's owner, and the owner must be bound to one of the two persons (`owner_not_bound` otherwise, `friendship_not_found` for an unknown id). It deletes the pending grants of that friendship for the share and revokes the friendship's readers of the share. Idempotent: `204` also when nothing was left; an ended friendship that still exists is accepted |
 | Friendship end and readers | `DELETE /friendships/{id}` (`removed`) revokes the readers of both directions (they carry the `friendship_id`). A friendship that ends with `identity_expired` leaves its readers to the retention of unused readers, as section 11 says; its grants are deleted either way |
 | Re-grant | Redeeming a grant revokes the earlier reader of the same device and share (reason `regranted`): its token answers `access_revoked` |
@@ -1139,7 +1141,7 @@ here. This section is part of the specification.
 | `reader_expired` | A reader removed by the "reader not used" rule becomes a tombstone like a revoked one (`revoked_reason` `expired`, display name cleared, not listed any more, cannot be revoked again). This needs no new column, so `readers.expired_at` of 9.6 does not exist. The tombstone period starts with the cleanup run that expires the reader. Readers deleted before this are simply unknown |
 | Use of an identity | `last_used_at` is set at registration, at every successful session creation and at every authenticated identity request (including the inbox). Being named by a friend, resolving a code or having a reader read does not count. The cleanup job expires an identity whose `last_used_at` is `IDENTITY_RETENTION_DAYS` old |
 | Expiring an identity | The same procedure as removing a device (`DELETE /identities/{id}`): sessions, challenges, open codes and grants addressed to it are deleted, the row is marked expired and stays. When it was the last active device of its person, all friendships of the person end with `identity_expired` and its pending requests are cancelled; friends see `state: ended, endedReason: identity_expired` and the peer device with `state: expired`. A sharer who tries to upload grants to such a friendship gets `410 identity_expired` (not `friendship_ended`); `GET /friendships/{id}` keeps answering `friendship_ended` |
-| Deleting key rows | An expired identity row is deleted after `TOMBSTONE_RETENTION_DAYS` only if its person has no active device and no friendship, request, reader or pending grant refers to it. Until then friends can still verify endorsement chains. Readers keep their `identityId`, so a grant reader is not mistaken for an invite reader |
+| Deleting key rows | An expired identity row is deleted after `TOMBSTONE_RETENTION_DAYS` only if its person has no active device and no friendship, request, reader or pending grant refers to it. Until then friends can still verify endorsement chains. Readers keep their `identityId`, so a grant reader is not mistaken for a reader from an earlier invite link |
 | Readers of an expired identity | Not revoked. The reader rule of section 11 applies, and the use of the identity counts as use of a grant reader, so the reader of a device that logs in often is not deleted although the token itself was not used |
 | Retention of unredeemed grants | `GRANT_RETENTION_DAYS` (90) is independent of the identity: a grant waits in the inbox of an identity that is used at least once within `IDENTITY_RETENTION_DAYS`. With the defaults an MCP server that only fetches its inbox during a user request neither loses its identity nor its grants within 90 days |
 

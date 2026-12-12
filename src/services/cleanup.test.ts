@@ -2,10 +2,9 @@ import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DAY,
-  addReader,
+  addInviteReader,
   bearer,
   createHarness,
-  createInvite,
   createOwner,
   createShare,
   type Harness,
@@ -27,7 +26,7 @@ describe('cleanup', () => {
     const h = createHarness();
     const owner = await createOwner(h.app);
     const shareId = await createShare(h.app, owner);
-    const reader = await addReader(h.app, owner, shareId);
+    const reader = addInviteReader(h.app, shareId);
     await request(h.app)
       .delete(`/api/v1/shares/${shareId}`)
       .set('Authorization', bearer(owner.deviceToken))
@@ -54,7 +53,7 @@ describe('cleanup', () => {
     const h = createHarness();
     const owner = await createOwner(h.app);
     const shareId = await createShare(h.app, owner);
-    const reader = await addReader(h.app, owner, shareId);
+    const reader = addInviteReader(h.app, shareId);
 
     h.advance(364 * DAY);
     // the reader keeps polling, which must not keep the share alive
@@ -103,8 +102,8 @@ describe('cleanup', () => {
     const h = createHarness();
     const owner = await createOwner(h.app);
     const shareId = await createShare(h.app, owner);
-    const active = await addReader(h.app, owner, shareId, 'active');
-    await addReader(h.app, owner, shareId, 'idle');
+    const active = addInviteReader(h.app, shareId, 'active');
+    addInviteReader(h.app, shareId, 'idle');
 
     h.advance(100 * DAY);
     await request(h.app)
@@ -121,7 +120,7 @@ describe('cleanup', () => {
     const h = createHarness();
     const owner = await createOwner(h.app);
     const shareId = await createShare(h.app, owner);
-    const reader = await addReader(h.app, owner, shareId);
+    const reader = await addInviteReader(h.app, shareId);
     const read = (): request.Test =>
       request(h.app)
         .get(`/api/v1/shares/${shareId}`)
@@ -145,20 +144,6 @@ describe('cleanup', () => {
     h.advance(1);
     expect(cleanup(h).readersDeleted).toBe(1);
     expect((await read().expect(401)).body.code).toBeUndefined();
-  });
-
-  it('deletes invites after they expire', async () => {
-    const h = createHarness();
-    const owner = await createOwner(h.app);
-    const shareId = await createShare(h.app, owner);
-    await createInvite(h.app, owner, shareId);
-    const redeemed = await createInvite(h.app, owner, shareId);
-    await request(h.app).post(`/api/v1/invites/${redeemed}/redeem`).send({}).expect(201);
-
-    h.advance(7 * DAY - 1);
-    expect(cleanup(h).invitesDeleted).toBe(0);
-    h.advance(1);
-    expect(cleanup(h).invitesDeleted).toBe(2);
   });
 
   it('deletes inactive devices after 12 months and keeps the owner while one is active', async () => {
@@ -197,17 +182,16 @@ describe('cleanup', () => {
   });
 
   it('honours configured retention periods', async () => {
-    const h = createHarness({ TOMBSTONE_RETENTION_DAYS: '2', INVITE_TTL_DAYS: '1' });
+    const h = createHarness({ TOMBSTONE_RETENTION_DAYS: '2' });
     const owner = await createOwner(h.app);
     const shareId = await createShare(h.app, owner);
-    await createInvite(h.app, owner, await createShare(h.app, owner));
     await request(h.app)
       .delete(`/api/v1/shares/${shareId}`)
       .set('Authorization', bearer(owner.deviceToken))
       .expect(204);
-    h.advance(DAY);
-    expect(cleanup(h).invitesDeleted).toBe(1);
-    h.advance(DAY);
+    h.advance(2 * DAY - 1);
+    expect(cleanup(h).tombstonesDeleted).toBe(0);
+    h.advance(1);
     expect(cleanup(h).tombstonesDeleted).toBe(1);
   });
 });
