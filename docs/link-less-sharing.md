@@ -823,7 +823,8 @@ Rules for all forms:
 - HTML, no share or person content, no issuer name. Hardened headers (CSP with nonce,
   `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `robots: noindex`, `de`/`en`).
 - States by status: valid 200, used 410 (`friend_code_used`), expired 410 (`friend_code_expired`),
-  unknown 404 (`friend_code_not_found`); the state is derived from the code hash.
+  unknown 404 (`friend_code_not_found`); the state is derived from the code hash. Each state names the
+  next step: ask for a new link; a used link also offers to open the app, for the person who used it.
 - For a valid code, JavaScript reads `fp`, `v`, `kind` and `sas` from the fragment, derives the server
   base URL from `location` and shows "Open in Improvemess Habits", which links to form C
   (`improvemess-habits://friend?s=<base>&c=<code>&fp=<fp>&v=<v>`, hints appended), plus the app download link. A
@@ -864,7 +865,7 @@ while implementing the landing page:
 | --- | --- |
 | Code shape | `[A-Za-z0-9_-]{16,64}` (issued codes have 22 characters). A path segment of another shape is `unknown` (404) without a database lookup |
 | Page script | Reads `fp`, `v`, `kind` and `sas` from the fragment. Only `kind=mcp` and `sas=1` are passed on, as the last parameters. A `fp` that is not exactly 60 digits is dropped (the app then asks for a manual comparison), a `v` that is not 1 to 3 digits becomes `1`; a well-formed unknown `v` is passed on unchanged, because only the app may reject a version. Form C is built with `URLSearchParams` in the order `s`, `c`, `fp`, `v`, `kind`, `sas` |
-| What the page shows | Only the state of the code and the generic request text. No issuer name, no fingerprint, no server-side data of a person; a missing `fp` shows a hint that the fingerprint has to be compared in person |
+| What the page shows | Only the state of the code, the next step and generic text about the app (design: improvemess/habits, `docs/design/friends`). No issuer name, no fingerprint, no server-side data of a person; a missing `fp` shows a hint that the fingerprint has to be compared in person |
 | Hardening | `src/routes/landing-page.ts`: CSP with a nonce, no external resources, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `noindex`, `de`/`en` by `Accept-Language` |
 | Rate limit | The page counts failed attempts (unknown, used, expired) against `RATE_LIMIT_SECRETS`, like `GET /friend-codes/{code}`; a valid view never counts. |
 | `/friend` | Without a code (also `/friend/`) it is the generic `404` JSON of the server; hosts of form B serve their own page |

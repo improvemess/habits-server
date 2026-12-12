@@ -34,10 +34,23 @@ describe('GET /friend/{code}', () => {
     expect(res.headers['referrer-policy']).toBe('no-referrer');
     expect(res.headers['content-security-policy']).toMatch(/script-src 'nonce-[^']+'/);
     expect(res.text).toContain('noindex');
-    expect(res.text).toContain('Open in Improvemess Habits');
+    expect(res.text).toContain('Open in the app');
     // no person content: neither the issuer name nor the fingerprint
     expect(res.text).not.toContain('Alice');
     expect(res.text).not.toContain(alice.identity.fingerprint);
+  });
+
+  it('needs nothing from outside and styles itself only with the nonce', async () => {
+    const { app } = harness();
+    const code = await createCode(app, await newPerson(app));
+    const res = await request(app).get(`/friend/${code}`).expect(200);
+    const nonce = /style-src 'nonce-([^']+)'/.exec(
+      String(res.headers['content-security-policy']),
+    )?.[1];
+
+    expect(res.text).toContain(`<style nonce="${nonce}">`);
+    expect(res.text).toContain('prefers-color-scheme: dark');
+    expect(res.text).not.toMatch(/ src=|url\(|@import|<link| style=/);
   });
 
   it('builds the app link of form C from the fragment (spec vectors)', async () => {
@@ -108,19 +121,27 @@ describe('GET /friend/{code}', () => {
       .send({})
       .expect(201);
     const usedPage = await request(app).get(`/friend/${used}`).set(lang).expect(410);
-    expect(usedPage.text).toContain('bereits benutzt');
-    expect(usedPage.text).not.toContain('<script');
+    expect(usedPage.text).toContain('schon benutzt');
+    // whoever used the link finds the friend in the app, so the page still offers to open it
+    expect(usedPage.text).toContain('App öffnen');
+    expect(openLink(usedPage.text, `${TEST_SERVER}/friend/${used}#fp=${FP}&v=1`).href).toContain(
+      `c=${used}`,
+    );
 
     const expired = await createCode(app, alice);
     advance(DAY);
     const expiredPage = await request(app).get(`/friend/${expired}`).set(lang).expect(410);
     expect(expiredPage.text).toContain('abgelaufen');
+    expect(expiredPage.text).toContain('neuen Link');
+    expect(expiredPage.text).not.toContain('<script');
 
     const unknown = await request(app)
       .get('/friend/Zq3v1mT0cX8yWb2nA5rK4g')
       .set('Accept-Language', 'en')
       .expect(404);
-    expect(unknown.text).toContain('does not exist');
+    expect(unknown.text).toContain('This link is not known');
+    expect(unknown.text).toContain('Get the app');
+    expect(unknown.text).not.toContain('<script');
     await request(app).get('/friend/short').expect(404);
   });
 
