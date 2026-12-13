@@ -15,7 +15,7 @@ against this document: [#26](https://github.com/improvemess/habits-server/issues
 [#54](https://github.com/improvemess/habits-server/issues/54) (server), plus the epic
 [habits#36](https://github.com/improvemess/habits/issues/36), the library issues
 [lib-habits-share#20 to #24](https://github.com/improvemess/lib-habits-share/issues) and the MCP
-side, [mcp-as-friend.md](https://github.com/improvemess/habits-mcp-server/blob/main/docs/mcp-as-friend.md).
+side, [mcp-as-friend.md](https://github.com/improvemess/habits-connect/blob/main/docs/mcp-as-friend.md).
 
 It supersedes the spike [key-mailbox.md](design/key-mailbox.md) (a mailbox hosted by the friend);
 this design puts the inbox on habits-server instead, which works for every kind of friend.
@@ -360,7 +360,7 @@ Both persons need not be online at the same time. The reveal waits for the issue
 (or page), the requester sees the emojis at its next refresh after that. While both screens are open
 (one shows the code, the other scans it), clients poll the request list every few seconds.
 
-**AI assistant (MCP server).** It can only act during a request of its user and is always the issuer.
+**Connected service (MCP or HTTP API).** It can only act during a request of its user and is always the issuer.
 It draws `rI` when its `/friend` page creates the code and keeps `rI` and the lock in the vault. The
 next time the user loads the page with a pending request, it locks, reveals and shows the emojis;
 the user refreshes the phone, compares and answers on the page. Nothing needs a background task.
@@ -1355,7 +1355,7 @@ pair, and attempts are bounded by humans creating codes and sending requests.
 
 ## 13. The MCP server as a friend
 
-[habits-mcp-server](https://github.com/improvemess/habits-mcp-server) uses the same mechanism as a
+[habits-connect](https://github.com/improvemess/habits-connect) uses the same mechanism as a
 friend whose identity key lives in its vault.
 
 - **Identity per server, created lazily.** When a user adds a habits-server, the MCP server generates
@@ -1469,7 +1469,7 @@ Decisions on the emoji verification (#46):
   forms). All must pass the vectors.
 - **Habits app and MCP server:** key storage, pinning UI, friends link handling, inbox sync, vault v2.
 - **Emoji verification:** habits-server#47, lib-habits-share#35, habits#345 and #347,
-  habits-mcp-server#50.
+  habits-connect#50.
 
 ## 16. Implementation notes (decisions taken while implementing habits-server)
 
@@ -1520,7 +1520,7 @@ here. This section is part of the specification.
 
 ## 17. Write requests and acknowledgements
 
-A friend (a person or an AI assistant, there is no difference in protocol, permission or checks) can
+A friend (a person or a connected service, there is no difference in protocol, permission or checks) can
 record an entry in a shared habit. The server only relays; **the owner's device decides**. The friend
 sends a **write request**, the owner's device answers with an **acknowledgement**. Both are sealed with
 the share key **and** signed with a device identity: every reader has the share key, so only the
