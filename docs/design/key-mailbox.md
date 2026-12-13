@@ -9,7 +9,7 @@ Recommendation: **no-go for now**, revisit after the MVP of the remote MCP serve
 ## Problem
 
 A share is end-to-end encrypted. The share key only ever travels in the invite link fragment
-(`#k=...`). To let a "friend" such as [habits-mcp-server](https://github.com/improvemess/habits-mcp-server)
+(`#k=...`). To let a "friend" such as [habits-connect](https://github.com/improvemess/habits-connect)
 read a share, the user has to copy the invite link out of the app and paste it into the friend
 (`add_share` or its web page). The goal of the spike: let the app hand a share to a friend with
 one tap, without habits-server ever learning a key.
@@ -99,7 +99,7 @@ Two options; this matters more than any crypto detail:
 1. **On habits-server.** The mailbox sits next to the shares. Problem: a share lives on whatever
    habits-server the *sender* uses, and the friend would have to register a mailbox and poll on
    every server any user might use. This does not scale for a multi-tenant friend.
-2. **On the friend.** The friend card's `mailbox` URL points to the friend itself (for habits-mcp-server:
+2. **On the friend.** The friend card's `mailbox` URL points to the friend itself (for habits-connect:
    a `POST /handoff/{mailboxId}` endpoint). The app posts the sealed box straight there.
    habits-server is not involved at all, and no polling is needed.
 
@@ -109,7 +109,7 @@ only makes sense for a friend that is a polling background process without an in
 
 ### Multi-tenant friend: whose mailbox?
 
-habits-mcp-server holds no user database. A box must only be readable by the user it is for, so the
+habits-connect holds no user database. A box must only be readable by the user it is for, so the
 recipient key should be **per user**, not per server. Derive it from the connect code with HKDF
 (`mailboxSk = HKDF(connectCode, "mailbox-v1")`), next to `blobId` and `blobKey`. The user gives
 the app a friend card containing the derived public key; the server only holds the private key
@@ -147,7 +147,7 @@ keep TTLs short. The mailbox does not change what a friend can see; it only remo
   and posting the sealed box, error handling and retry, UI text that states a friend sees
   everything. Needs the lib above on the Kotlin side or a Kotlin port (check how the app consumes
   the lib today).
-- **habits-mcp-server**: derive the per-user mailbox key from the connect code, a friend card page
+- **habits-connect**: derive the per-user mailbox key from the connect code, a friend card page
   on the web UI, the `POST /handoff/{mailboxId}` endpoint with caps, processing of pending boxes
   on the user's next authenticated request (decrypt, redeem, store into the blob, following the
   existing "decrypt blob, then redeem, then write" order), and an operator-readable-by-design note
@@ -174,7 +174,7 @@ keep TTLs short. The mailbox does not change what a friend can see; it only remo
 Ideal-days for one developer, including tests and docs, with option 2:
 
 - lib-habits-share crypto and card format: 2 to 3
-- habits-mcp-server (key derivation, endpoint, processing, UI): 3 to 4
+- habits-connect (key derivation, endpoint, processing, UI): 3 to 4
 - Android app (friends screen, share action, QR, retries): 4 to 5
 - review, protocol vectors, security pass: 1 to 2
 
